@@ -1,0 +1,19 @@
+{
+  "name": "cvd-cue-study",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Within-subjects study measuring how individual non-colour cues affect task performance and cognitive load for people with colour vision deficiency, in a mobile e-commerce interface.",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node tests/e2e.spec.js",
+    "pretest": "npm run build"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.0.0",
+    "@fontsource/roboto": "^5.0.0",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
+}

@@ -1,0 +1,10 @@
+# The app is now a static shop that collects no data.
+# Keep these out of the deployment so Vercel does NOT build serverless functions.
+api
+db
+tests
+analysis
+docs
+undefined
+*.csv
+.env*

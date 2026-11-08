@@ -6,3 +6,6 @@ __pycache__/
 # participant data must never be committed
 *.csv
 !analysis/sample-*.csv
+
+.env.local
+reports/

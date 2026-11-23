@@ -7,5 +7,7 @@ __pycache__/
 *.csv
 !analysis/sample-*.csv
 
-.env.local
+.env
+.env.*
+!.env.example
 reports/

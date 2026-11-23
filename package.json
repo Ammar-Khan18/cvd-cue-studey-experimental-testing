@@ -5,7 +5,9 @@
   "description": "Within-subjects study measuring how individual non-colour cues affect task performance and cognitive load for people with colour vision deficiency, in a mobile e-commerce interface.",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node tests/e2e.spec.js",
+    "test": "node tests/e2e.spec.js && node tests/study.spec.js",
+    "test:shop": "node tests/e2e.spec.js",
+    "test:study": "node tests/study.spec.js",
     "pretest": "npm run build"
   },
   "dependencies": {

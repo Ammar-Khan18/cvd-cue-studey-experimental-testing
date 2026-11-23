@@ -18,8 +18,35 @@ const fontCss = [
   faces('"Atkinson Hyperlegible"', 'atkinson-hyperlegible', [400, 700]),
 ].join('\n');
 
-const html = read('src/index.html').toString('utf8').replace('/*__FONTS__*/', () => fontCss);
+// ---- Study mode: inline the controller + styles and inject the endpoint config ----
+// Everything stays in the single-file app. Study code is inert unless study mode
+// is on (?study=1 / #/study), so the normal shop build is unchanged in behaviour.
+const studyCss = read('src/study/study.css').toString('utf8');
+const studyJs = read('src/study/study.js').toString('utf8');
+
+// Endpoint + token come from the environment at build time (Vercel project env
+// vars, or a local .env exported into the shell). They are optional: with none
+// set, study mode runs fully offline and offers a facilitator CSV download.
+const endpoint = process.env.STUDY_ENDPOINT || '';
+const token = process.env.STUDY_TOKEN || '';
+// app_build: the Vercel commit SHA if present, else today's date.
+const build =
+  process.env.STUDY_BUILD ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  new Date().toISOString().slice(0, 10);
+const j = s => JSON.stringify(String(s)); // safe JS string literal
+const envJs =
+  `window.STUDY_ENDPOINT=${j(endpoint)};` +
+  `window.STUDY_TOKEN=${j(token)};` +
+  `window.STUDY_BUILD=${j(build)};`;
+
+const html = read('src/index.html').toString('utf8')
+  .replace('/*__FONTS__*/', () => fontCss)
+  .replace('/*__STUDY_CSS__*/', () => studyCss)
+  .replace('/*__STUDY_ENV__*/', () => envJs)
+  .replace('/*__STUDY_JS__*/', () => studyJs);
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/index.html'), html);
-console.log('built dist/index.html', Math.round(html.length / 1024) + ' KB');
+console.log('built dist/index.html', Math.round(html.length / 1024) + ' KB',
+  endpoint ? '(study endpoint set)' : '(study offline / no endpoint)');

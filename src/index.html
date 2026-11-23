@@ -231,10 +231,15 @@ footer b{color:var(--ink2)}
   .tiles{grid-template-columns:repeat(3,1fr)}
   .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 }
+/*__STUDY_CSS__*/
 </style>
 </head>
 <body>
 <div id="root"></div>
+<!-- Study-mode endpoint config (injected at build time) and the study controller.
+     Both are inert unless study mode is on (?study=1 or #/study). -->
+<script>/*__STUDY_ENV__*/</script>
+<script>/*__STUDY_JS__*/</script>
 <script>
 (function(){
 var COLOURS=[['Black','#1F1F1F'],['Charcoal Grey','#4A4A4F'],['Maroon','#6E1A2B'],['Brown','#5A3A28'],['Navy Blue','#2B2F5E'],['Olive Green','#5B6236']];
@@ -350,12 +355,17 @@ function orderStat(v,o){
 var ROUTES={home:1,search:1,product:1,cart:1,checkout:1,orders:1,track:1};
 var W={v:'C',route:'home',pi:0,colour:'Charcoal Grey',size:'M',qty:1,pay:'cod',cart:[],justPlaced:false,trackCur:0};
 var root=document.getElementById('root');
+/* Study mode: a guided in-site session (src/study/) that replaces the external
+   form. On when ?study=1 or #/study is present. The study controller drives the
+   version, so the facilitator dropdown is hidden and ?v= is ignored. */
+var STUDY_ON=/[?&]study=1\b/.test(location.search)||/#\/study\b/.test(location.hash);
 
 function cartCount(){return W.cart.reduce(function(s,x){return s+x.qty},0)}
 function cartTotal(){return W.cart.reduce(function(s,x){return s+money(x.now)*x.qty},0)}
 
 /* ---------------- Chrome ---------------- */
 function vselect(){
+  if(STUDY_ON)return '';
   return '<label class="vsel"><span class="vlab">Study<br>version</span>'+
     '<select id="vpick" aria-label="Study version (cue condition)">'+VERS.map(function(x){return '<option value="'+x+'"'+(W.v===x?' selected':'')+'>'+x+' — '+esc(cf(x).name)+'</option>'}).join('')+'</select></label>';
 }
@@ -482,8 +492,26 @@ function render(){
   var scroll=window.scrollY;
   root.innerHTML=header()+'<main id="app">'+pageHtml(W.v)+'</main>'+footer();
   window.scrollTo(0,scroll);
+  emit('render');
 }
-function go(route){if(!ROUTES[route])route='home';W.route=route;window.scrollTo(0,0);render();try{if(location.hash!=='#/'+route)location.hash='#/'+route}catch(e){}}
+function go(route){if(!ROUTES[route])route='home';W.route=route;window.scrollTo(0,0);render();emit('route',route);try{if(location.hash!=='#/'+route)location.hash='#/'+route}catch(e){}}
+
+/* ---- Minimal pub/sub + study API (consumed by src/study/study.js) ---- */
+var LISTEN={};
+function emit(t,d){var a=LISTEN[t];if(a)for(var i=0;i<a.length;i++){try{a[i](d)}catch(e){}}}
+var SHOP={
+  studyOn:STUDY_ON,
+  on:function(t,f){(LISTEN[t]=LISTEN[t]||[]).push(f)},
+  state:function(){return W},
+  VERS:VERS,STUDY:STUDY,CONF:CONF,COLOURS:COLOURS,SIZES:SIZES,STEPS:STEPS,PRODUCTS:PRODUCTS,ORDERS:ORDERS,
+  studyOf:studyOf,cf:cf,defaultColour:defaultColour,stepIndex:stepIndex,colourState:colourState,
+  sizeAvailable:sizeAvailable,cartCount:cartCount,go:go,render:render,
+  setVersion:function(v){W.v=v;W.colour=defaultColour(v);render()},
+  openProduct:function(i){W.pi=i||0;W.colour=defaultColour(W.v);W.size='M';W.qty=1},
+  setOrder:function(i){W.trackCur=i||0},
+  resetSession:function(){W.cart=[];W.pi=0;W.size='M';W.qty=1;W.pay='cod';W.justPlaced=false;W.trackCur=0;W.colour=defaultColour(W.v)}
+};
+window.__SHOP__=SHOP;
 
 /* ---------------- Events (delegated, logs nothing) ---------------- */
 root.addEventListener('change',function(e){if(e.target.id==='vpick'){W.v=e.target.value;W.colour=defaultColour(W.v);render()}});
@@ -501,7 +529,7 @@ root.addEventListener('click',function(e){
     else if(a==='size')W.size=val;
     else if(a==='minus'&&W.qty>1)W.qty--;
     else if(a==='plus'&&W.qty<10)W.qty++;
-    else if(a==='add'){var p=PRODUCTS[W.pi];W.cart.push({t:p.t,hex:hexOf(W.colour),colour:W.colour,size:W.size,qty:W.qty,now:p.now,stock:colourState(W.v,W.colour),n:LOW_N});W.qty=1;go('cart');return}
+    else if(a==='add'){var p=PRODUCTS[W.pi];W.cart.push({t:p.t,hex:hexOf(W.colour),colour:W.colour,size:W.size,qty:W.qty,now:p.now,stock:colourState(W.v,W.colour),n:LOW_N});emit('add_to_cart',{colour:W.colour,size:W.size,pi:W.pi,state:colourState(W.v,W.colour)});W.qty=1;go('cart');return}
     render();return;
   }
   if(go2){var t=go2.getAttribute('data-go');
@@ -532,10 +560,14 @@ function checkStudyConfig(){
 }
 checkStudyConfig();
 
-/* ?v=A…C sets the cue version; #/route sets the page */
-(function(){var m=String(location.search).match(/[?&]v=([ABTLSCabtlsc])\b/);if(m)W.v=m[1].toUpperCase();var hm=String(location.hash).match(/#\/(\w+)/);if(hm&&ROUTES[hm[1]])W.route=hm[1]})();
+/* ?v=A…C sets the cue version; #/route sets the page. In study mode the study
+   controller sets the version, so ?v= is ignored. */
+(function(){if(!STUDY_ON){var m=String(location.search).match(/[?&]v=([ABTLSCabtlsc])\b/);if(m)W.v=m[1].toUpperCase();}var hm=String(location.hash).match(/#\/(\w+)/);if(hm&&ROUTES[hm[1]])W.route=hm[1]})();
 W.colour=defaultColour(W.v);
 render();
+
+/* Hand off to the guided study controller when study mode is on. */
+if(STUDY_ON&&window.CVDStudy&&window.CVDStudy.boot){try{window.CVDStudy.boot(SHOP)}catch(e){console.error('[study] boot failed',e)}}
 })();
 </script>
 </body>

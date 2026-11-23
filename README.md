@@ -6,7 +6,7 @@ It is a research prototype for a university HCI study, based on Sajek, Korotenko
 
 **Team:** Faysal Ismail (29284), Shaheer Hussain (29002), Ammar bin Amir Khan (29296)
 
-> **There are two ways to run it.** By default the site is just the shop (a facilitator picks the version and records answers elsewhere). Add **`?study=1`** and the site turns into a **guided study session** that replaces the external form entirely — it asks the tap-only questions, passively logs behaviour, and syncs to a Google Sheet. See **[Study mode](#study-mode)** below. The legacy paper/Forms items still live in [`questionnaire.txt`](questionnaire.txt) for reference.
+> **Opening the site runs the guided study by default.** It replaces the external form entirely — asking the tap-only questions, passively logging behaviour, and syncing to a Google Sheet. See **[Study mode](#study-mode)** below. Append **`?shop=1`** (or `?study=0`) to get the plain facilitator shop instead (pick the version manually, record answers elsewhere). The legacy paper/Forms items still live in [`questionnaire.txt`](questionnaire.txt) for reference.
 
 ## What it is
 
@@ -19,7 +19,7 @@ A full **desktop storefront** with a sticky header (logo, search, My Orders, car
 
 ### The six versions
 
-A compact **"Study version" dropdown** (A / B / T / L / S / C) sits in the header, and you can also set the version with **`?v=A…C`** in the URL. One switch flips the cues across **every** page. It's a facilitator control — collapsed and greyscale so it doesn't distract the participant.
+In the **plain shop** (`?shop=1`) a compact **"Study version" dropdown** (A / B / T / L / S / C) sits in the header, and you can also set the version with **`&v=A…C`** in the URL. One switch flips the cues across **every** page. It's a facilitator control — collapsed and greyscale so it doesn't distract the participant. (In the default study mode the controller sets the version automatically and this dropdown is hidden.)
 
 | Version | Shop shows | Isolates |
 |---|---|---|
@@ -56,7 +56,7 @@ On the **Cotton Round Neck T-Shirt** product page, one colour is **Sold Out** (d
 
 ## Study mode
 
-Open the site with **`?study=1`** (e.g. `https://your-app.vercel.app/?study=1`) and the shop becomes a **self-contained, facilitator-run study session** — no separate Google Form needed. Everything lives in [`src/study/`](src/study/) (the controller `study.js` + `study.css`), inlined into the single-file app at build time; the normal shop (without `?study=1`) behaves **exactly as before**.
+Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained, facilitator-run study session** by default — no separate Google Form needed. Everything lives in [`src/study/`](src/study/) (the controller `study.js` + `study.css`), inlined into the single-file app at build time. The plain shop is still one click away at **`?shop=1`** and behaves **exactly as before**.
 
 **What a session runs, in order:**
 
@@ -75,7 +75,7 @@ Open the site with **`?study=1`** (e.g. `https://your-app.vercel.app/?study=1`) 
 
 **Robustness:** session state is persisted to `localStorage`, so a refresh resumes at the **same version and task**. Outgoing rows are queued in `localStorage`, retried with backoff, and flushed on page-hide via `sendBeacon`, so nothing is lost on a refresh or a brief drop-out.
 
-**No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`&debug=1`** to see a live event-log panel (and the CSV button) at any time.
+**No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`?debug=1`** to see a live event-log panel (and the CSV button) at any time.
 
 → **Setup the Google Sheet + Apps Script + env vars: [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md).**
 
@@ -100,7 +100,7 @@ npm run build          # writes dist/index.html (single self-contained file)
 npm test               # Playwright end-to-end tests (needs: npx playwright install chromium)
 ```
 
-Then open `dist/index.html` in any browser (it runs fully offline), or serve `dist/` and share the URL. Switch versions with the header dropdown or `?v=C`; deep-link a page with e.g. `?v=C#/product`.
+Then open `dist/index.html` in any browser (it runs fully offline), or serve `dist/` and share the URL. **By default it opens [study mode](#study-mode).** For the plain shop add `?shop=1`; then switch versions with the header dropdown or `&v=C`, and deep-link a page with e.g. `?shop=1&v=C#/product`.
 
 ## Deploy to Vercel
 
@@ -126,14 +126,14 @@ gh repo create cvd-cue-study --private --source=. --remote=origin --push
 ```
 Then in the Vercel dashboard: **New Project → import the repo**. Framework preset “Other”; build settings come from `vercel.json`. It builds and deploys on every push.
 
-No environment variables are required for the plain shop. Share the production URL (optionally with a version, e.g. `https://your-app.vercel.app/?v=C`), or the study-mode URL `…/?study=1`.
+No environment variables are required to deploy. Share the production URL `https://your-app.vercel.app/` — it opens the study by default. For the plain shop use `…/?shop=1` (optionally with a version, e.g. `…/?shop=1&v=C`).
 
 ## Run a study session
 
 **Guided (recommended) — study mode:**
 
 1. Configure the Sheet + endpoint once ([`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md)), or skip it to run offline.
-2. On one device (fixed lighting/brightness), open **`…/?study=1`**.
+2. On one device (fixed lighting/brightness), open the site (study mode is the default; no URL params needed).
 3. Enter the participant number. The app runs consent → practice → six counterbalanced parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to record by hand.
 4. Wait for **"All data saved"** on the thank-you screen before closing (offline: use **Download CSV**).
 

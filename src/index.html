@@ -356,9 +356,10 @@ var ROUTES={home:1,search:1,product:1,cart:1,checkout:1,orders:1,track:1};
 var W={v:'C',route:'home',pi:0,colour:'Charcoal Grey',size:'M',qty:1,pay:'cod',cart:[],justPlaced:false,trackCur:0};
 var root=document.getElementById('root');
 /* Study mode: a guided in-site session (src/study/) that replaces the external
-   form. On when ?study=1 or #/study is present. The study controller drives the
-   version, so the facilitator dropdown is hidden and ?v= is ignored. */
-var STUDY_ON=/[?&]study=1\b/.test(location.search)||/#\/study\b/.test(location.hash);
+   form. It is the DEFAULT — opening the site runs the study. Append ?shop=1
+   (or ?study=0) to get the plain facilitator shop instead. In study mode the
+   controller drives the version, so the dropdown is hidden and ?v= is ignored. */
+var STUDY_ON=!/[?&](shop=1|study=0)\b/.test(location.search);
 
 function cartCount(){return W.cart.reduce(function(s,x){return s+x.qty},0)}
 function cartTotal(){return W.cart.reduce(function(s,x){return s+money(x.now)*x.qty},0)}

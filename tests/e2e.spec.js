@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
-const url = 'file://' + path.resolve('dist/index.html');
+// Study mode is the default; ?shop=1 opens the plain facilitator shop this suite tests.
+const url = 'file://' + path.resolve('dist/index.html') + '?shop=1';
 const out = process.argv[2];
 const fails = []; const check = (n, ok, x) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? ' :: ' + x : '')); if (!ok) fails.push(n); };
 // [has_colour_fix, has_ticks, has_labels, has_shapes]
@@ -85,7 +86,7 @@ const count = (p, sel) => p.locator(sel).count();
   await p.click('[data-go=cart]'); check('cart empty state', (await count(p, '.empty')) === 1);
 
   // ---- ?v= URL param sets the version; #/route sets the page ----
-  await p.goto(url + '?v=S#/product'); await p.evaluate(() => document.fonts.ready);
+  await p.goto(url + '&v=S#/product'); await p.evaluate(() => document.fonts.ready);
   check('param sets version S', (await p.inputValue('#vpick')) === 'S');
   check('param opens product route', (await count(p, '.pdp')) === 1);
   check('S shows shapes not labels', (await count(p, '.lowshp')) === 1 && (await count(p, '.chip-low')) === 0);
@@ -108,7 +109,7 @@ const count = (p, sel) => p.locator(sel).count();
   console.log('Ver | Sold-out      | Low-stock     | Current step                  | Task 1 target     | Addable');
   for (const v of VERS) {
     const d = DATA[v];
-    await p.goto(url + '?v=' + v + '#/product'); await p.evaluate(() => document.fonts.ready);
+    await p.goto(url + '&v=' + v + '#/product'); await p.evaluate(() => document.fonts.ready);
     const soldTxt = (await p.textContent('.colour.sold .tx')).trim();
     const lowTxt = (await p.textContent('.colour.low .tx')).trim();
     const soldDisabled = (await p.getAttribute('.colour.sold', 'aria-disabled')) === 'true'
@@ -128,7 +129,7 @@ const count = (p, sel) => p.locator(sel).count();
       && (await p.textContent('.citem .meta')).includes('Size ' + d.target[1]);
     check(`${v} Task 1 target ${d.target[0]} ${d.target[1]} addable`, addable);
     // tracking current step
-    await p.goto(url + '?v=' + v + '#/track'); await p.evaluate(() => document.fonts.ready);
+    await p.goto(url + '&v=' + v + '#/track'); await p.evaluate(() => document.fonts.ready);
     const curStep = (await p.textContent('.step-t.cur .bb h4')).trim();
     check(`${v} tracking step = ${d.step}`, curStep === d.step, curStep);
     const pad = (s, n) => (s + ' '.repeat(n)).slice(0, n);

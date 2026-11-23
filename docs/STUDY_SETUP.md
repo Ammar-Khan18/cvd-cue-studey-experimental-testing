@@ -91,13 +91,13 @@ npm run build
 
 ## 6. Run a session
 
-Open the production site with **`?study=1`** (e.g.
-`https://your-app.vercel.app/?study=1`). The facilitator enters the participant
-number; the app runs consent → practice → six counterbalanced parts → final →
-thank-you, and syncs as it goes.
+Open the production site (e.g. `https://your-app.vercel.app/`) — study mode is
+the **default**. The facilitator enters the participant number; the app runs
+consent → practice → six counterbalanced parts → final → thank-you, and syncs as
+it goes. (The plain shop, if you need it, is at `?shop=1`.)
 
-- Add **`&debug=1`** (or `?debug=1`) to show a live event-log panel and a
-  **Download CSV** button for the facilitator.
+- Add **`?debug=1`** to show a live event-log panel and a **Download CSV**
+  button for the facilitator.
 - The thank-you screen shows **"All data saved"** once the send queue is empty.
   If it still says *"Saving…"*, keep the page open until it clears (data is
   queued in `localStorage` and retried, so a brief drop-out is safe).

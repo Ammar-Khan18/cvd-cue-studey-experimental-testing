@@ -5,6 +5,7 @@ db
 tests
 analysis
 docs
+apps-script
 undefined
 *.csv
 .env*

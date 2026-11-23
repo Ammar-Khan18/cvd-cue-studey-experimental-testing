@@ -1,0 +1,301 @@
+// End-to-end test for STUDY MODE (?study=1).
+// Rebuilds dist/ with a mock endpoint baked in, starts a local mock Apps Script
+// server, then drives a full simulated session in a headless browser:
+//   - verifies the counterbalanced version order for participants 1..6
+//   - runs the practice + all six parts (three tasks each) + ratings/TLX/final
+//   - checks a refresh mid-task resumes at the same step
+//   - confirms every row reached the (mock) Google Sheet, and prints one
+//     example "trials" row per task plus the per-participant order table.
+const { chromium } = require('playwright');
+const { spawnSync } = require('child_process');
+const http = require('http');
+const path = require('path'), fs = require('fs');
+
+const PORT = 8098;
+const ENDPOINT = 'http://127.0.0.1:' + PORT + '/collect';
+const TOKEN = 'test-secret';
+const url = 'file://' + path.resolve('dist/index.html');
+
+const fails = [];
+const check = (n, ok, x) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x != null && x !== '' ? ' :: ' + x : '')); if (!ok) fails.push(n); };
+
+const EXPECTED_ORDER = {
+  1: 'ABCTSL', 2: 'BTALCS', 3: 'TLBSAC', 4: 'LSTCBA', 5: 'SCLATB', 6: 'CASBLT'
+};
+
+(async () => {
+  // 1) Rebuild with the mock endpoint baked in (build injects window.STUDY_*).
+  const b = spawnSync(process.execPath, ['scripts/build.js'], {
+    cwd: path.resolve('.'),
+    env: Object.assign({}, process.env, { STUDY_ENDPOINT: ENDPOINT, STUDY_TOKEN: TOKEN, STUDY_BUILD: 'test-build' }),
+    encoding: 'utf8'
+  });
+  process.stdout.write(b.stdout || ''); if (b.status !== 0) { console.error(b.stderr); process.exit(1); }
+
+  // 2) Mock Apps Script endpoint — captures rows per sheet, echoes {ok:true}.
+  const store = { sessions: [], trials: [], ratings: [], final: [], events: [] };
+  const server = http.createServer((req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Content-Type': 'application/json'
+    };
+    if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const p = JSON.parse(body || '{}');
+        if (p.token !== TOKEN) { res.writeHead(401, cors); return res.end('{"ok":false,"error":"bad token"}'); }
+        if (store[p.sheet]) (p.rows || []).forEach(r => store[p.sheet].push(r));
+        res.writeHead(200, cors); res.end('{"ok":true}');
+      } catch (e) { res.writeHead(400, cors); res.end('{"ok":false}'); }
+    });
+  });
+  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  page.on('console', m => m.type() === 'error' && errs.push(m.text()));
+
+  const screenTitle = () => page.textContent('#cvd-screen.on h1').catch(() => '');
+  const waitTitle = async (re) => { await page.waitForFunction(r => { const h = document.querySelector('#cvd-screen.on h1'); return h && new RegExp(r, 'i').test(h.textContent); }, re.source, { timeout: 8000 }); };
+  const state = () => page.evaluate(() => window.CVDStudy._state());
+
+  async function freshSession() {
+    await page.goto(url);
+    await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
+    await page.goto(url + '?study=1');
+    await page.evaluate(() => document.fonts.ready);
+    await waitTitle(/shopping study/i);
+  }
+
+  async function enterParticipant(n) {
+    await page.fill('#cvd-pn', String(n));
+    await page.click('[data-cvd=start-go]');
+  }
+
+  // ---------------------------------------------------------------- Part A
+  console.log('\n--- Counterbalanced version order (participants 1..6) ---');
+  console.log('P#  | order_row | version order');
+  for (let n = 1; n <= 6; n++) {
+    await freshSession();
+    await enterParticipant(n);
+    await waitTitle(/before we start/i);
+    const s = await state();
+    const order = s.version_order.join('');
+    check(`P${n} code = P${String(n).padStart(3, '0')}`, s.participant_code === 'P' + String(n).padStart(3, '0'), s.participant_code);
+    check(`P${n} order = ${EXPECTED_ORDER[n]}`, order === EXPECTED_ORDER[n], order);
+    console.log(`P${n}  | ${s.order_row}         | ${order}`);
+  }
+
+  // ---------------------------------------------------------------- helpers for a task run
+  async function doConsent() {
+    await page.click('[data-chk=c18]');
+    await page.click('[data-chk=cag]');
+    await page.click('[data-cvd-val=no]');
+    await page.click('[data-cvd=consent-go]');
+  }
+  async function barVisible() { return (await page.locator('#cvd-bar').isVisible()); }
+  let easeChecked = false;
+  async function doEase(v) {
+    await waitTitle(/how easy/i);
+    if (!easeChecked) {
+      easeChecked = true;
+      check('ease button >= 44px tall', await page.evaluate(() => {
+        const b = document.querySelector('[data-ease]'); return b && b.getBoundingClientRect().height >= 44;
+      }));
+    }
+    await page.click(`[data-ease="${v}"]`);
+  }
+  async function setSlider(key, val) {
+    await page.$eval(`.cvd-slider[data-k=${key}] input`, (el, v) => {
+      el.value = v; el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, String(val));
+  }
+  async function doTLX() {
+    await waitTitle(/about this part/i);
+    await setSlider('mental', 40); await setSlider('effort', 55); await setSlider('frust', 20);
+    await page.click('.cvd-scale[data-k=cluttered] button[data-v="2"]');
+    await page.click('.cvd-scale[data-k=clear] button[data-v="4"]');
+    await page.click('[data-cvd=tlx-go]');
+  }
+
+  // Run the three tasks of the current part. `mode` controls whether the
+  // participant answers correctly (to exercise the correctness scoring).
+  async function runPart(order, pos, { t1correct = true } = {}) {
+    const v = order[pos - 1];
+    // interstitial
+    await waitTitle(new RegExp(`Part ${pos} of 6`, 'i'));
+    await page.click('[data-cvd=inter-go]');
+
+    // ---- Task 1 (starts on Home): find Cotton T-shirt, pick target colour+size, add ----
+    await page.waitForFunction(() => document.querySelector('#cvd-bar') && document.querySelector('#cvd-bar').offsetHeight > 0);
+    const d = await page.evaluate(ver => window.__SHOP__.studyOf(ver), v);
+    await page.click('.card >> nth=0');                   // open Cotton Round Neck T-Shirt (index 0)
+    await page.waitForSelector('.pdp');
+    const colour = t1correct ? d.target[0] : d.low;       // low-stock colour is a valid wrong answer
+    const size = t1correct ? d.target[1] : 'S';
+    await page.click(`.colour[data-val="${colour}"]`);
+    await page.click(`.size[data-val="${size}"]`);
+    await page.click('[data-act=add]');
+    await doEase(5);
+
+    // ---- Task 2 (product page): tap the SOLD OUT colour, Confirm ----
+    await page.waitForFunction(() => document.querySelector('#cvd-bar [data-cvd=confirm]'));
+    await page.waitForSelector('.colour.sold');
+    check(`${v} p${pos} confirm disabled before select`, (await page.getAttribute('#cvd-bar [data-cvd=confirm]', 'disabled')) !== null);
+    await page.click('.colour.sold', { force: true }); // aria-disabled, but a real tap's click still fires
+    await page.waitForFunction(() => !document.querySelector('#cvd-bar [data-cvd=confirm]').disabled);
+    await page.click('#cvd-bar [data-cvd=confirm]');
+    await doEase(3);
+
+    // ---- Task 3 (Home): My Orders -> order -> current step -> Confirm ----
+    await page.waitForFunction(() => document.querySelector('#cvd-bar [data-cvd=confirm]'));
+    await page.click('.hbtn[data-go=orders]');
+    await page.waitForSelector('.orow');
+    await page.click('.orow >> nth=0');
+    await page.waitForSelector('.step-t.cur');
+    await page.click('.step-t.cur');
+    await page.waitForFunction(() => !document.querySelector('#cvd-bar [data-cvd=confirm]').disabled);
+    await page.click('#cvd-bar [data-cvd=confirm]');
+    await doEase(4);
+
+    // ---- TLX ----
+    await doTLX();
+  }
+
+  async function doFinal() {
+    await waitTitle(/last few questions/i);
+    await page.click('[data-multi=noticed] [data-v=tick]');
+    await page.click('[data-multi=noticed] [data-v=label]');
+    await page.click('[data-single=helped] [data-v=colour]');
+    await page.click('[data-single=easiest] [data-v="2"]');
+    await page.click('[data-multi=busy] [data-v="5"]');
+    await page.click('[data-cvd=final-go]');
+  }
+
+  // ---------------------------------------------------------------- Part B: full session (P1)
+  console.log('\n--- Full simulated session (P001) ---');
+  await freshSession();
+  await enterParticipant(1);
+  await waitTitle(/before we start/i);
+  await doConsent();
+
+  // Practice
+  await waitTitle(/quick practice/i);
+  await page.click('[data-cvd=prac-go]');
+  await page.waitForFunction(() => document.querySelector('#cvd-bar') && document.querySelector('#cvd-bar').offsetHeight > 0);
+  check('practice: version dropdown hidden', (await page.locator('#vpick').count()) === 0);
+  check('practice: shop pushed below bar (header offset)', await page.evaluate(() => {
+    const top = getComputedStyle(document.querySelector('#hdr')).top; return parseInt(top, 10) > 0;
+  }));
+  // tap targets >= 44px (spec §8) — check the bar's "I can't tell" button
+  check('bar button >= 44px tall', await page.evaluate(() => {
+    const b = document.querySelector('#cvd-bar [data-cvd=cant]'); return b && b.getBoundingClientRect().height >= 44;
+  }));
+  // complete practice: choose size M, add
+  await page.click('.size[data-val="M"]');
+  await page.click('[data-act=add]');
+
+  const order = EXPECTED_ORDER[1];
+
+  // Part 1 — then test refresh/resume mid-Part-2
+  await runPart(order, 1);
+
+  // Refresh resume check: we are now at the Part 2 interstitial.
+  await waitTitle(/Part 2 of 6/i);
+  const beforePtr = (await state()).ptr;
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  await waitTitle(/Part 2 of 6/i);
+  const afterPtr = (await state()).ptr;
+  check('refresh resumes at same step', beforePtr === afterPtr, `${beforePtr} -> ${afterPtr}`);
+
+  // mid-TASK refresh: start Part 2, enter Task 1, reload, expect to still be in Part 2 task flow
+  await page.click('[data-cvd=inter-go]');
+  await page.waitForSelector('.card');
+  const midStage = await page.evaluate(() => { const s = window.CVDStudy._state(); return s.stages[s.ptr]; });
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(() => document.querySelector('#cvd-bar') && document.querySelector('#cvd-bar').offsetHeight > 0);
+  const midStage2 = await page.evaluate(() => { const s = window.CVDStudy._state(); return s.stages[s.ptr]; });
+  check('refresh mid-task resumes same version+task', JSON.stringify(midStage) === JSON.stringify(midStage2), `${midStage.v}/${midStage.task}`);
+
+  // finish Part 2's three tasks (we're already in Task 1)
+  await page.waitForSelector('.card');
+  {
+    const v = order[1];
+    const d = await page.evaluate(ver => window.__SHOP__.studyOf(ver), v);
+    await page.click('.card >> nth=0'); await page.waitForSelector('.pdp');
+    await page.click(`.colour[data-val="${d.target[0]}"]`);
+    await page.click(`.size[data-val="${d.target[1]}"]`);
+    await page.click('[data-act=add]'); await doEase(5);
+    await page.waitForSelector('.colour.sold'); await page.click('.colour.sold', { force: true });
+    await page.waitForFunction(() => !document.querySelector('#cvd-bar [data-cvd=confirm]').disabled);
+    await page.click('#cvd-bar [data-cvd=confirm]'); await doEase(2);
+    await page.click('.hbtn[data-go=orders]'); await page.waitForSelector('.orow'); await page.click('.orow >> nth=0');
+    await page.waitForSelector('.step-t.cur'); await page.click('.step-t.cur');
+    await page.waitForFunction(() => !document.querySelector('#cvd-bar [data-cvd=confirm]').disabled);
+    await page.click('#cvd-bar [data-cvd=confirm]'); await doEase(4);
+    await doTLX();
+  }
+
+  // Parts 3..6
+  for (let pos = 3; pos <= 6; pos++) await runPart(order, pos);
+
+  // Final + thank you
+  await doFinal();
+  await waitTitle(/thank you/i);
+  check('thank-you shows participant code', (await page.textContent('#cvd-screen .code')).trim() === 'P001');
+  // wait for the send queue to drain
+  await page.waitForFunction(() => window.CVDStudy._pending() === 0, null, { timeout: 8000 }).catch(() => {});
+  check('sync queue drained', (await page.evaluate(() => window.CVDStudy._pending())) === 0);
+  await page.waitForFunction(() => /All data saved/.test(document.querySelector('#cvd-sync').textContent), null, { timeout: 4000 }).catch(() => {});
+  check('thank-you reports all saved', /All data saved/.test(await page.textContent('#cvd-sync')));
+
+  // ---------------------------------------------------------------- Part C: verify what reached the Sheet
+  check('1 session row received', store.sessions.length === 1, store.sessions.length);
+  check('18 trials rows received (6 parts x 3 tasks)', store.trials.length === 18, store.trials.length);
+  check('6 ratings (TLX) rows received', store.ratings.length === 6, store.ratings.length);
+  check('1 final row received', store.final.length === 1, store.final.length);
+  check('events received (>100)', store.events.length > 100, store.events.length);
+
+  const sess = store.sessions[0] || {};
+  check('session version_order correct', sess.version_order === order, sess.version_order);
+  check('session has consent + cvd answer', sess.consent_18 === 1 && sess.consent_agree === 1 && sess.cvd_answer === 'no');
+  check('session app_build injected', sess.app_build === 'test-build', sess.app_build);
+
+  const p1 = store.trials.filter(t => t.version === order[0] && t.version_position === 1);
+  const byTask = t => p1.find(r => r.task === t);
+  check('t1 scored correct', byTask('t1') && byTask('t1').correct === 1, byTask('t1') && byTask('t1').given_answer);
+  check('t2 scored correct', byTask('t2') && byTask('t2').correct === 1, byTask('t2') && byTask('t2').given_answer);
+  check('t3 scored correct', byTask('t3') && byTask('t3').correct === 1, byTask('t3') && byTask('t3').given_answer);
+  check('ease rating captured in trial', byTask('t1') && byTask('t1').ease_rating === 5, byTask('t1') && byTask('t1').ease_rating);
+
+  console.log('\n--- One example trials row per task (Part 1, version ' + order[0] + ') ---');
+  ['t1', 't2', 't3'].forEach(t => { const r = byTask(t); if (r) console.log(t + ': ' + JSON.stringify(r)); });
+
+  const tlx = store.ratings.find(r => r.version === order[0]);
+  check('TLX raw_tlx_3 = mean of three', tlx && Math.abs(tlx.raw_tlx_3 - (40 + 55 + 20) / 3) < 0.6, tlx && tlx.raw_tlx_3);
+  const fin = store.final[0] || {};
+  check('final easiest_version maps Part 2 -> ' + order[1], fin.easiest_version === order[1], fin.easiest_version);
+  check('final too_busy maps Part 5 -> ' + order[4], fin.too_busy_versions === order[4], fin.too_busy_versions);
+
+  // ---------------------------------------------------------------- tap-target / overflow sanity
+  await page.setViewportSize({ width: 360, height: 800 });
+  check('no sideways scroll at 360px', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+
+  check('no page errors', !errs.length, errs.join(' ; '));
+  await browser.close();
+  await new Promise(r => server.close(r));
+
+  // Restore an offline (no-endpoint) dist so later/manual use isn't endpoint-baked.
+  spawnSync(process.execPath, ['scripts/build.js'], { cwd: path.resolve('.'), encoding: 'utf8' });
+
+  console.log('\n' + (fails.length ? fails.length + ' FAILED' : 'ALL PASSED'));
+  process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

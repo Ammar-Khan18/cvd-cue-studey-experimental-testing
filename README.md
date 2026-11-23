@@ -6,7 +6,7 @@ It is a research prototype for a university HCI study, based on Sajek, Korotenko
 
 **Team:** Faysal Ismail (29284), Shaheer Hussain (29002), Ammar bin Amir Khan (29296)
 
-> **The questionnaire is no longer in the app.** All consent / screening / demographics / ratings / NASA-TLX / interview items live in **[`questionnaire.txt`](questionnaire.txt)** so you can build a separate form (e.g. Google Forms or a printed sheet). The app is just the shop the participant uses.
+> **There are two ways to run it.** By default the site is just the shop (a facilitator picks the version and records answers elsewhere). Add **`?study=1`** and the site turns into a **guided study session** that replaces the external form entirely — it asks the tap-only questions, passively logs behaviour, and syncs to a Google Sheet. See **[Study mode](#study-mode)** below. The legacy paper/Forms items still live in [`questionnaire.txt`](questionnaire.txt) for reference.
 
 ## What it is
 
@@ -54,6 +54,44 @@ On the **Cotton Round Neck T-Shirt** product page, one colour is **Sold Out** (d
 - **Tracking steps**, in order: Packed by Seller → Departed from Our Warehouse → Shipped → Reached Delivery Facility → Out for Delivery → **Delivered**. Steps before the current one show as completed, the current one is highlighted, and later steps show as upcoming (greyed, not yet reached). When the current step is *Delivered*, the banner reads "Delivered!" instead of "On The Way!".
 - **Task 1 targets** are guaranteed addable (colour not sold out, size available), and the **default selected colour** on the product page is never the version's Task 1 target or its sold-out colour, so participants must actively choose.
 
+## Study mode
+
+Open the site with **`?study=1`** (e.g. `https://your-app.vercel.app/?study=1`) and the shop becomes a **self-contained, facilitator-run study session** — no separate Google Form needed. Everything lives in [`src/study/`](src/study/) (the controller `study.js` + `study.css`), inlined into the single-file app at build time; the normal shop (without `?study=1`) behaves **exactly as before**.
+
+**What a session runs, in order:**
+
+1. **Setup** (facilitator) — participant number → code `P007` + a random `session_id`.
+2. **Consent** — two required checkboxes (18+, agree) and the required *"Do you have colour blindness?"* question. No age, gender, habits, or free text — ever.
+3. **Practice** — one unscored warm-up task to teach the grey instruction bar.
+4. **Six parts**, one per version in a **counterbalanced order** (balanced Latin square, `row = (participant − 1) mod 6`). The participant never sees the version letter — just *"Part X of 6"*. Each part is three tasks:
+   - **Task 1** — find the Cotton Round Neck T-Shirt and add the target colour+size to the cart.
+   - **Task 2** — tap the **sold-out** colour and Confirm (the disabled swatch becomes tappable *only here*, with a neutral selection outline that is identical for every swatch — no hint of correctness).
+   - **Task 3** — open My Orders → the order → tap its **current** delivery step and Confirm.
+   - After each task: a one-tap **"How easy was this task?"** (1–5). After the three tasks: **NASA-TLX** (mental demand / effort / frustration sliders, 0–100, thumb hidden until touched) plus *"cluttered"* and *"clear to read"* (1–5).
+5. **Final questions** — which cues you noticed / which helped most / easiest part / parts that felt too busy (all tap-only; part numbers map back to version letters).
+6. **Thank-you** — shows the participant code and a sync status that waits until all data is saved.
+
+**What it records (passively, no extra effort from the participant):** every tap (including on disabled swatches), timings relative to each task start, route changes, tab-switches, and selections — plus **one summary row per task** (correct/`cant_tell`, duration, first-tap time, tap counts, wrong taps, selection changes, ease). Rows are written to five Google-Sheet tabs: `sessions`, `trials`, `ratings`, `final`, `events`.
+
+**Robustness:** session state is persisted to `localStorage`, so a refresh resumes at the **same version and task**. Outgoing rows are queued in `localStorage`, retried with backoff, and flushed on page-hide via `sendBeacon`, so nothing is lost on a refresh or a brief drop-out.
+
+**No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`&debug=1`** to see a live event-log panel (and the CSV button) at any time.
+
+→ **Setup the Google Sheet + Apps Script + env vars: [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md).**
+
+### Counterbalancing (version order by participant)
+
+`row = (participantNumber − 1) mod 6`:
+
+| Row | Part 1 | Part 2 | Part 3 | Part 4 | Part 5 | Part 6 |
+|---|---|---|---|---|---|---|
+| 0 | A | B | C | T | S | L |
+| 1 | B | T | A | L | C | S |
+| 2 | T | L | B | S | A | C |
+| 3 | L | S | T | C | B | A |
+| 4 | S | C | L | A | T | B |
+| 5 | C | A | S | B | L | T |
+
 ## Quick start
 
 ```bash
@@ -66,7 +104,7 @@ Then open `dist/index.html` in any browser (it runs fully offline), or serve `di
 
 ## Deploy to Vercel
 
-The app is a **single self-contained static page** — no server, no database, no env vars. Vercel just runs the build and serves `dist/`.
+The app is a **single self-contained static page** — no server, no database. Vercel just runs the build and serves `dist/`. Env vars are **optional**: set `STUDY_ENDPOINT` / `STUDY_TOKEN` only if you want [study mode](#study-mode) to sync to a Google Sheet (see [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md)); without them the shop and offline study mode work unchanged.
 
 **Config already in the repo:**
 - `vercel.json` — `buildCommand: npm run build`, `outputDirectory: dist`, installs production deps only, and rewrites every path to `index.html`.
@@ -88,14 +126,18 @@ gh repo create cvd-cue-study --private --source=. --remote=origin --push
 ```
 Then in the Vercel dashboard: **New Project → import the repo**. Framework preset “Other”; build settings come from `vercel.json`. It builds and deploys on every push.
 
-No environment variables are required. Share the production URL (optionally with a version, e.g. `https://your-app.vercel.app/?v=C`).
+No environment variables are required for the plain shop. Share the production URL (optionally with a version, e.g. `https://your-app.vercel.app/?v=C`), or the study-mode URL `…/?study=1`.
 
 ## Run a study session
 
-1. Open the shop on one device, fixed lighting, brightness fixed.
-2. Set the version for the round with the header dropdown (use a counterbalanced order across participants — see `questionnaire.txt`).
-3. The participant does the shopping tasks on the site.
-4. Record answers and ratings on the **separate questionnaire** (`questionnaire.txt`). If you digitise results into a CSV with the columns listed there, `analysis/cue_effects.py` still produces the per-cue effects.
+**Guided (recommended) — study mode:**
+
+1. Configure the Sheet + endpoint once ([`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md)), or skip it to run offline.
+2. On one device (fixed lighting/brightness), open **`…/?study=1`**.
+3. Enter the participant number. The app runs consent → practice → six counterbalanced parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to record by hand.
+4. Wait for **"All data saved"** on the thank-you screen before closing (offline: use **Download CSV**).
+
+**Manual (legacy) — plain shop:** open the shop, set the version with the header dropdown per the counterbalanced order, and record answers/ratings on the separate `questionnaire.txt`. If you digitise results into a CSV with the columns listed there, `analysis/cue_effects.py` still produces the per-cue effects.
 
 ## Analyse results
 
@@ -108,4 +150,4 @@ python analysis/cue_effects.py your-results.csv
 
 CVD type and severity are health information. Use participant codes (P01, P02…), never names, and make sure your consent form covers storing and sharing this data.
 
-> **Note:** the `api/`, `db/` and in-app central-sync code are now **unused** (the app collects no data). They remain in the repo for reference; delete them if you don't plan to collect data digitally.
+> **Note:** [study mode](#study-mode) collects data via a Google Apps Script web app ([`apps-script/Code.gs`](apps-script/Code.gs)) — **not** the old `api/` + `db/` Postgres path, which stays in the repo only for reference and is excluded from the Vercel deploy. The plain shop still collects nothing.

@@ -75,6 +75,8 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
 
 **Objective cognitive-load proxies.** Because a 0–100 "mental demand" slider is hard to self-quantify, every `ratings` row pairs the subjective NASA-TLX numbers with **passively measured timing for the same part** — per-task durations, **reaction times** (time to first tap), and the **gaps between tasks** — so task time can corroborate (or stand in for) the self-report. Per-task timing (`duration_ms`, `first_tap_ms`, `gap_before_ms`, `ease_ms`) is also in `trials`. Longer times generally track higher load.
 
+The question screens additionally record *how* each answer was given: **TLX slider dynamics** (latency to first move, number of repositions, total travel, direction reversals, settle time — a confident rater taps once, an unsure one wiggles) and **final-question dynamics** (taps before finalising, time to first touch, answer order). These are exploratory confidence/indecision signals, not primary outcomes.
+
 **Robustness:** session state is persisted to `localStorage`, so a refresh resumes at the **same version and task**. Outgoing rows are queued in `localStorage`, retried with backoff, and flushed on page-hide via `sendBeacon`, so nothing is lost on a refresh or a brief drop-out.
 
 **No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`?debug=1`** to see a live event-log panel (and the CSV button) at any time.

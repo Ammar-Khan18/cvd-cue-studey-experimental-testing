@@ -110,8 +110,8 @@ it goes. (The plain shop, if you need it, is at `?shop=1`.)
 |---|---|---|
 | `sessions` | session | `participant_code`, `order_row`, `version_order`, `cvd_answer`, consent flags, device/media-query info, `total_ms`, `app_build` |
 | `trials` | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen) |
-| `ratings` | version (6 per session) | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
-| `final` | session | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions` |
+| `ratings` | version (6 per session) | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing:** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms`, `part_ms`. **Slider dynamics** (per slider `mental`/`effort`/`frust`): `*_touch_ms` (latency to first move), `*_adjust` (repositions), `*_travel` (total thumb movement), `*_reversals` (direction changes), `*_settle_ms`; plus `tlx_answer_order` |
+| `final` | session | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions`, `noticed_count`. **Passive dynamics:** `*_changes` (taps before finalising, per question), `*_first_ms` (time to first touch, per question), `final_answer_order`, `final_response_ms` |
 | `events` | interaction | `event_type`, `target`, `target_state`, `t_ms`, `timestamp` |
 
 `version_position` is the 1–6 slot in the counterbalanced order; join `trials`
@@ -127,6 +127,14 @@ carries **passively measured timing** for the same part — task durations
 times / gaps tend to track higher cognitive load, so you can correlate them with
 `mental_demand` (and use them when a participant's slider is noisy). Per-task
 timing also lives in `trials` (`duration_ms`, `first_tap_ms`, `gap_before_ms`).
+
+**Answer-process dynamics.** The question screens also record *how* each answer
+was given, not just the value. On the TLX sliders, `*_adjust` / `*_travel` /
+`*_reversals` capture indecision (a confident rater sets the thumb once; an
+unsure one wiggles it), and `*_touch_ms` / `*_settle_ms` capture deliberation.
+On the final questionnaire, `*_changes` counts taps before finalising
+(confidence), and `*_first_ms` plus `final_answer_order` show attention order.
+These are secondary signals — treat them as exploratory, not primary outcomes.
 
 ## Privacy
 

@@ -741,11 +741,34 @@
       var go = wrap.querySelector('[data-cvd=tlx-go]');
       function sync() { go.disabled = !(vals.mental != null && vals.effort != null && vals.frust != null && vals.cluttered != null && vals.clear != null); }
 
+      // ---- Passive interaction dynamics (indecision / deliberation proxies) ----
+      // Per slider: time to first touch, number of repositions, total thumb
+      // travel, direction reversals, settle time. Plus the order items were
+      // first answered. A confident rater taps once; an unsure one wiggles.
+      var dyn = {};
+      ['mental', 'effort', 'frust'].forEach(function (k) {
+        dyn[k] = { touch_ms: '', adjust: 0, travel: 0, reversals: 0, firstAt: null, lastAt: null, lastVal: null, lastDir: 0 };
+      });
+      var answerOrder = [];
+      function noteFirst(key) { if (answerOrder.indexOf(key) < 0) answerOrder.push(key); }
+
       ['mental', 'effort', 'frust'].forEach(function (key) {
         var box = wrap.querySelector('.cvd-slider[data-k=' + key + ']');
         var rng = box.querySelector('input'); var out = box.querySelector('.val');
         rng.addEventListener('input', function () {
-          box.classList.remove('unset'); vals[key] = +rng.value;
+          var v = +rng.value, nowt = Date.now(), dd = dyn[key];
+          if (dd.firstAt == null) { dd.firstAt = nowt; dd.touch_ms = nowt - screenShownAt; noteFirst(key); }
+          if (dd.lastVal != null) {
+            var delta = v - dd.lastVal;
+            if (delta !== 0) {
+              dd.travel += Math.abs(delta);
+              var dir = delta > 0 ? 1 : -1;
+              if (dd.lastDir !== 0 && dir !== dd.lastDir) dd.reversals++;
+              dd.lastDir = dir;
+            }
+          }
+          dd.adjust++; dd.lastVal = v; dd.lastAt = nowt;
+          box.classList.remove('unset'); vals[key] = v;
           out.classList.remove('unset'); out.textContent = rng.value;
           sync();
         });
@@ -754,12 +777,14 @@
         var key = grp.getAttribute('data-k');
         grp.querySelectorAll('button').forEach(function (b) {
           b.addEventListener('click', function () {
+            noteFirst(key);
             vals[key] = +b.getAttribute('data-v');
             grp.querySelectorAll('button').forEach(function (x) { x.classList.toggle('sel', x === b); });
             sync();
           });
         });
       });
+      function settle(k) { var dd = dyn[k]; return (dd.firstAt != null && dd.lastAt != null) ? (dd.lastAt - dd.firstAt) : ''; }
       go.addEventListener('click', function () {
         var raw = Math.round(((vals.mental + vals.effort + vals.frust) / 3) * 10) / 10;
         // Objective timing for this part, paired with the subjective load above so
@@ -786,7 +811,12 @@
           part_taps: sumTaps, part_wrong_taps: sumWrong,
           ease_mean: easeMean,
           tlx_response_ms: Date.now() - screenShownAt,          // time deliberating on the TLX screen
-          part_ms: (S.part && S.part.startedAt) ? (Date.now() - S.part.startedAt) : '' // whole-part wall-clock
+          part_ms: (S.part && S.part.startedAt) ? (Date.now() - S.part.startedAt) : '', // whole-part wall-clock
+          // --- slider interaction dynamics (indecision proxies) ---
+          mental_touch_ms: dyn.mental.touch_ms, mental_adjust: dyn.mental.adjust, mental_travel: dyn.mental.travel, mental_reversals: dyn.mental.reversals, mental_settle_ms: settle('mental'),
+          effort_touch_ms: dyn.effort.touch_ms, effort_adjust: dyn.effort.adjust, effort_travel: dyn.effort.travel, effort_reversals: dyn.effort.reversals, effort_settle_ms: settle('effort'),
+          frust_touch_ms: dyn.frust.touch_ms, frust_adjust: dyn.frust.adjust, frust_travel: dyn.frust.travel, frust_reversals: dyn.frust.reversals, frust_settle_ms: settle('frust'),
+          tlx_answer_order: answerOrder.join(';') // sequence the 5 items were first answered
         });
         Sync.flushNow();
         advance();
@@ -824,6 +854,11 @@
         '<div class="foot"><button type="button" class="cvd-primary" data-cvd="final-go" disabled>Finish</button></div></div>'
       );
       var multi = { noticed: {}, busy: {} }, single = { helped: null, easiest: null };
+      // Passive per-question dynamics: taps before finalising (confidence proxy),
+      // time to first touch, and the order the four questions were answered.
+      var meta = { noticed: { clicks: 0, first_ms: null }, helped: { clicks: 0, first_ms: null }, easiest: { clicks: 0, first_ms: null }, busy: { clicks: 0, first_ms: null } };
+      var qOrder = [];
+      function qTouch(name) { meta[name].clicks++; if (meta[name].first_ms == null) { meta[name].first_ms = Date.now() - screenShownAt; qOrder.push(name); } }
       var go = wrap.querySelector('[data-cvd=final-go]');
       function sync() {
         var noticedAny = Object.keys(multi.noticed).some(function (k) { return multi.noticed[k]; });
@@ -834,6 +869,7 @@
         var name = grp.getAttribute('data-multi');
         grp.querySelectorAll('[data-v]').forEach(function (b) {
           b.addEventListener('click', function () {
+            qTouch(name);
             var v = b.getAttribute('data-v');
             // "None" is exclusive within its group
             if (v === 'none') { multi[name] = { none: !multi[name].none }; }
@@ -850,6 +886,7 @@
         var name = grp.getAttribute('data-single');
         grp.querySelectorAll('[data-v]').forEach(function (b) {
           b.addEventListener('click', function () {
+            qTouch(name);
             single[name] = b.getAttribute('data-v');
             grp.querySelectorAll('[data-v]').forEach(function (x) {
               var on = x === b; x.classList.toggle('sel', on); x.querySelector('.box').innerHTML = on ? '✓' : '';
@@ -864,10 +901,19 @@
         // Map part numbers back to the version letters shown in that position.
         var easiestVer = single.easiest && single.easiest !== 'none' ? S.version_order[(+single.easiest) - 1] : single.easiest;
         var busyVers = busyParts.map(function (p) { return S.version_order[(+p) - 1]; });
+        var blank = function (x) { return x == null ? '' : x; };
         Sync.enqueue('final', {
           session_id: S.session_id, participant_code: S.participant_code,
           noticed: noticedList.join(';'), helped_most: single.helped,
-          easiest_version: easiestVer || '', too_busy_versions: busyVers.join(';')
+          easiest_version: easiestVer || '', too_busy_versions: busyVers.join(';'),
+          // --- passive dynamics ---
+          noticed_count: noticedList.length,
+          noticed_changes: meta.noticed.clicks, helped_changes: meta.helped.clicks,
+          easiest_changes: meta.easiest.clicks, busy_changes: meta.busy.clicks,
+          noticed_first_ms: blank(meta.noticed.first_ms), helped_first_ms: blank(meta.helped.first_ms),
+          easiest_first_ms: blank(meta.easiest.first_ms), busy_first_ms: blank(meta.busy.first_ms),
+          final_answer_order: qOrder.join(';'),
+          final_response_ms: Date.now() - screenShownAt
         });
         Sync.flushNow();
         advance();

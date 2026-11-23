@@ -145,13 +145,20 @@ No environment variables are required to deploy. Share the production URL `https
 
 ## Analyse results
 
+The study writes five tabs to your Google Sheet (`sessions`, `trials`, `ratings`, `final`, `events`). To get the per-cue effects, export the `trials` and `ratings` tabs as CSV (**File → Download → Comma-separated values**), then:
+
 ```bash
 pip install -r analysis/requirements.txt
-python analysis/cue_effects.py your-results.csv
+# 1) join the per-task (trials) and per-version (ratings) tabs into one flat table
+python analysis/sheets_to_flat.py trials.csv ratings.csv --out study_flat.csv
+# 2) estimate how much each cue helped (B−A, T−B, L−B, S−B, C−B, C−A)
+python analysis/cue_effects.py study_flat.csv
 ```
+
+[`sheets_to_flat.py`](analysis/sheets_to_flat.py) maps the Sheet columns to the one-row-per-task format `cue_effects.py` expects (adding the `has_colour_fix/ticks/labels/shapes` cue flags from each version), and keeps the extra metrics (`mental_demand`, `first_tap_ms`, `gap_before_ms`, …) in the flat CSV for your own analysis. Pass `--sessions sessions.csv` to drop participants who didn't finish all six versions. `cue_effects.py` then reports each cue's effect on accuracy, errors, time, effort, ease, NASA-TLX and clutter, with 95% ranges. For a quick look without Python, a pivot table in the Sheet (rows = `version`, values = mean `correct` / `duration_ms` / `raw_tlx_3`) also works.
 
 ## Data & ethics
 
-CVD type and severity are health information. Use participant codes (P01, P02…), never names, and make sure your consent form covers storing and sharing this data.
+CVD type and severity are health information. The study uses anonymous auto-generated participant codes (e.g. `P-3F9A2C`), never names, and the consent screen covers storing and using the data for research.
 
 > **Note:** [study mode](#study-mode) collects data via a Google Apps Script web app ([`apps-script/Code.gs`](apps-script/Code.gs)) — **not** the old `api/` + `db/` Postgres path, which stays in the repo only for reference and is excluded from the Vercel deploy. The plain shop still collects nothing.

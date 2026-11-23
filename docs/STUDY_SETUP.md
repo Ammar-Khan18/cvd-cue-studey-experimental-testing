@@ -130,8 +130,16 @@ times / gaps tend to track higher cognitive load, so you can correlate them with
 `mental_demand` (and use them when a participant's slider is noisy). Per-task
 timing also lives in `trials` (`duration_ms`, `first_tap_ms`, `gap_before_ms`).
 
+## Analysing
+
+Export the `trials` and `ratings` tabs as CSV and run the two-step pipeline —
+`analysis/sheets_to_flat.py` joins them into one flat table, then
+`analysis/cue_effects.py` reports each cue's effect. See the **Analyse results**
+section of the [README](../README.md#analyse-results).
+
 ## Privacy
 
-No names, ages, or free text are ever collected. CVD status is health
-information — the Sheet should live in a restricted Drive folder, and consent
-must cover storing and sharing it. See [`../docs/consent.md`](consent.md).
+No names, ages, or free text are ever collected. Participant codes are
+anonymous and auto-generated (e.g. `P-3F9A2C`). Keep the Sheet in a restricted
+Drive folder; consent is captured on the first screen. See
+[`consent.md`](consent.md).

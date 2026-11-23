@@ -455,7 +455,11 @@ function checkout(v){
    '<div class="summary"><h2>Order Summary</h2><div class="sr"><span>Items ('+cartCount()+')</span><span>Rs. '+fmt(sub)+'</span></div><div class="sr"><span>Shipping</span><span>Rs. 99</span></div><div class="sr tot"><span>Total</span><span>Rs. '+fmt(sub+99)+'</span></div><button class="gobtn" data-go="placed">Place Order</button></div></div>';
 }
 function orders(v){
-  var list=ORDERS.map(function(o,i){return '<button class="orow" data-go="track" data-oi="'+i+'"><span class="im">'+shirt(o.hex,40)+'</span><span class="oi"><span class="ot">'+esc(o.t)+'</span><span class="onum">Order '+o.num+'</span>'+orderStat(v,o)+'</span><span class="chev">›</span></button>'}).join('');
+  /* In study mode show a single (ongoing) order so Task 3's "open the order" is
+     unambiguous and every order can't resolve to the same timeline. The plain
+     shop keeps the full list. */
+  var src=STUDY_ON?[ORDERS[0]]:ORDERS;
+  var list=src.map(function(o,i){return '<button class="orow" data-go="track" data-oi="'+i+'"><span class="im">'+shirt(o.hex,40)+'</span><span class="oi"><span class="ot">'+esc(o.t)+'</span><span class="onum">Order '+o.num+'</span>'+orderStat(v,o)+'</span><span class="chev">›</span></button>'}).join('');
   return '<div class="crumb"><button data-go="home">Home</button> › <span>My Orders</span></div>'+
    (W.justPlaced?'<div class="banner" style="background:var(--ok)"><h2>Order placed</h2><p>This is a demo — no real order was created.</p></div>':'')+
    '<div class="olist">'+list+'</div>';

@@ -60,16 +60,18 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
 
 **What a session runs, in order:**
 
-1. **Setup** (facilitator) — participant number → code `P007` + a random `session_id`.
-2. **Consent** — two required checkboxes (18+, agree) and the required *"Do you have colour blindness?"* question. No age, gender, habits, or free text — ever.
-3. **Practice** — one unscored warm-up task to teach the grey instruction bar.
-4. **Six parts**, one per version in a **counterbalanced order** (balanced Latin square, `row = (participant − 1) mod 6`). The participant never sees the version letter — just *"Part X of 6"*. Each part is three tasks:
+1. **Setup** — none. A unique code (e.g. `P-3F9A2C`) and a random `session_id` are assigned automatically, so participants never type anything to identify themselves.
+2. **Consent** — two required checkboxes (18+, agree). No colour-blindness question, age, gender, habits, or free text — ever.
+3. **Practice** — one unscored warm-up task (choose a specific colour **and** size, neither pre-selected) to teach the grey instruction bar.
+4. **Six parts**, one per version in a **counterbalanced order** (one of the six balanced Latin-square rows, assigned at random per session). The participant never sees the version letter — just *"Part X of 6"*. Each part is three tasks:
    - **Task 1** — find the Cotton Round Neck T-Shirt and add the target colour+size to the cart.
    - **Task 2** — tap the **sold-out** colour and Confirm (the disabled swatch becomes tappable *only here*, with a neutral selection outline that is identical for every swatch — no hint of correctness).
    - **Task 3** — open My Orders → the order → tap its **current** delivery step and Confirm.
    - After each task: a one-tap **"How easy was this task?"** (1–5). After the three tasks: **NASA-TLX** (mental demand / effort / frustration sliders, 0–100, thumb hidden until touched) plus *"cluttered"* and *"clear to read"* (1–5).
 5. **Final questions** — which cues you noticed / which helped most / easiest part / parts that felt too busy (all tap-only; part numbers map back to version letters).
-6. **Thank-you** — shows the participant code and a sync status that waits until all data is saved.
+6. **Thank-you** — shows the auto-assigned participant code and a sync status that waits until all data is saved.
+
+In study mode the **My Orders** screen shows a **single ongoing order** (so Task 3's *"open the order"* is unambiguous); the plain shop keeps the full three-order list.
 
 **What it records (passively, no extra effort from the participant):** every tap (including on disabled swatches), timings relative to each task start, route changes, tab-switches, and selections — plus **one summary row per task** (correct/`cant_tell`, duration, first-tap time, tap counts, wrong taps, selection changes, ease). Rows are written to five Google-Sheet tabs: `sessions`, `trials`, `ratings`, `final`, `events`.
 
@@ -81,9 +83,9 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
 
 → **Setup the Google Sheet + Apps Script + env vars: [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md).**
 
-### Counterbalancing (version order by participant)
+### Counterbalancing (version order)
 
-`row = (participantNumber − 1) mod 6`:
+Each session is **randomly assigned one of these six balanced Latin-square rows** (stored as `order_row` / `version_order` on the session row), so cue order is counterbalanced across participants without anyone entering a number:
 
 | Row | Part 1 | Part 2 | Part 3 | Part 4 | Part 5 | Part 6 |
 |---|---|---|---|---|---|---|
@@ -136,7 +138,7 @@ No environment variables are required to deploy. Share the production URL `https
 
 1. Configure the Sheet + endpoint once ([`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md)), or skip it to run offline.
 2. On one device (fixed lighting/brightness), open the site (study mode is the default; no URL params needed).
-3. Enter the participant number. The app runs consent → practice → six counterbalanced parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to record by hand.
+3. A code and counterbalanced order are assigned automatically. The app runs consent → practice → six parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to enter or record by hand.
 4. Wait for **"All data saved"** on the thank-you screen before closing (offline: use **Download CSV**).
 
 **Manual (legacy) — plain shop:** open the shop, set the version with the header dropdown per the counterbalanced order, and record answers/ratings on the separate `questionnaire.txt`. If you digitise results into a CSV with the columns listed there, `analysis/cue_effects.py` still produces the per-cue effects.

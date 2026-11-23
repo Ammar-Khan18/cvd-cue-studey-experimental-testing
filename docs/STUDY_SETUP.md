@@ -92,9 +92,11 @@ npm run build
 ## 6. Run a session
 
 Open the production site (e.g. `https://your-app.vercel.app/`) — study mode is
-the **default**. The facilitator enters the participant number; the app runs
-consent → practice → six counterbalanced parts → final → thank-you, and syncs as
-it goes. (The plain shop, if you need it, is at `?shop=1`.)
+the **default**. A unique participant code (e.g. `P-3F9A2C`) and a random
+counterbalanced order are assigned automatically — nothing to type. The app runs
+consent → practice → six parts → final → thank-you, and syncs as it goes. (The
+plain shop, if you need it, is at `?shop=1`.) The code shows on the thank-you
+screen if you want to note it against a participant.
 
 - Add **`?debug=1`** to show a live event-log panel and a **Download CSV**
   button for the facilitator.
@@ -108,7 +110,7 @@ it goes. (The plain shop, if you need it, is at `?shop=1`.)
 
 | Tab | One row per | Key columns |
 |---|---|---|
-| `sessions` | session | `participant_code`, `order_row`, `version_order`, `cvd_answer`, consent flags, device/media-query info, `total_ms`, `app_build` |
+| `sessions` | session | `participant_code` (auto, e.g. `P-3F9A2C`), `order_row`, `version_order`, consent flags, device/media-query info, `total_ms`, `app_build` |
 | `trials` | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen) |
 | `ratings` | version (6 per session) | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
 | `final` | session | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions` |

@@ -53,6 +53,13 @@
   }
   function pad3(n) { return ('000' + n).slice(-3); }
   function nowISO() { return new Date().toISOString(); }
+  // Auto participant identifier — no facilitator input, collision-resistant.
+  function shortCode() { return 'P-' + uuid().replace(/-/g, '').slice(0, 6).toUpperCase(); }
+  // Random counterbalance row (0–5) — picks one of the six balanced Latin-square orders.
+  function randRow() {
+    try { if (window.crypto && crypto.getRandomValues) { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % 6; } } catch (e) {}
+    return Math.floor(Math.random() * 6);
+  }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -210,28 +217,32 @@
     var S = readLS(LS_SESSION, null);
     var fresh = !S || !S.session_id;
     if (fresh) {
+      // Identifier + counterbalance order are assigned automatically — the
+      // participant is never asked to type a code (which they wouldn't know
+      // and would collide on). The random code is unique; the order is one of
+      // the six balanced Latin-square rows, chosen at random.
+      var row = randRow();
       S = {
         session_id: uuid(),
-        participant_number: null,
-        participant_code: null,
-        order_row: null,
-        version_order: null,      // array of version letters
-        cvd_answer: null,
+        participant_code: shortCode(),   // e.g. P-3F9A2C, auto-generated, no input
+        order_row: row,
+        version_order: SQUARE[row].slice(),
         consent_18: false,
         consent_agree: false,
-        start_iso: null,
+        start_iso: nowISO(),
         end_iso: null,
         ptr: 0,                   // index into the stage list
-        stages: null,             // built after participant number is known
-        answers: {},              // { 't1@A': {...}, 'tlx@A': {...}, final: {...} }
+        stages: null,
+        answers: {},
         sent_session: false
       };
+      S.stages = buildStages();   // order is known up-front, so build now
       writeLS(LS_SESSION, S);
     }
     function save() { writeLS(LS_SESSION, S); }
 
-    // Base stages before the participant number is known.
-    function baseStages() { return [{ k: 'start' }, { k: 'consent' }, { k: 'practice' }]; }
+    // Base stages (no setup screen — identifier/order are assigned automatically).
+    function baseStages() { return [{ k: 'consent' }, { k: 'practice' }]; }
 
     // Build the full flat stage list once the order is known.
     function buildStages() {
@@ -489,9 +500,11 @@
       shop.setVersion('A');                 // neutral baseline for practice
       shop.openProduct(PRACTICE_INDEX);
       shop.go('product');
+      // Require a colour AND size that are NOT the defaults (default is Charcoal
+      // Grey / M), so the participant actually has to tap something to complete it.
       showBar(
         '<div class="task"><span class="lead">Practice (not scored)</span>' +
-        'Choose size <b>M</b> and add it to your cart.</div>' +
+        'Choose <b>Navy Blue</b> in size <b>L</b>, then add it to your cart.</div>' +
         '<div class="acts"><button type="button" class="cvd-bbtn" data-cvd="cant">I can’t tell</button></div>'
       );
       logEvent('task_start', '', '');
@@ -584,7 +597,6 @@
     function render() {
       var st = stage();
       if (!st) return;
-      if (st.k === 'start') return screenStart();
       if (st.k === 'consent') return screenConsent();
       if (st.k === 'practice') return screenPracticeIntro();
       if (st.k === 'interstitial') return screenInterstitial(st);
@@ -597,57 +609,20 @@
 
     function advance() { S.ptr++; save(); render(); }
 
-    // ---- Start ----
-    function screenStart() {
-      showScreen(
-        '<div class="card"><h1>Colour vision shopping study</h1>' +
-        '<p class="sub">Facilitator setup. Enter the participant number to begin.</p>' +
-        '<label class="q" for="cvd-pn">Participant number' +
-        '<span class="hint">Whole number, e.g. 7 → code P007.</span></label>' +
-        '<input id="cvd-pn" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 7">' +
-        '<div class="foot"><button type="button" class="cvd-primary" data-cvd="start-go" disabled>Continue</button></div></div>'
-      );
-      var inp = $('#cvd-pn'), go = wrap.querySelector('[data-cvd=start-go]');
-      function valid() { return /^\d+$/.test(inp.value) && +inp.value >= 1; }
-      inp.addEventListener('input', function () { go.disabled = !valid(); });
-      inp.focus();
-      go.addEventListener('click', function () {
-        if (!valid()) return;
-        var n = parseInt(inp.value, 10);
-        S.participant_number = n;
-        S.participant_code = 'P' + pad3(n);
-        S.order_row = (n - 1) % 6;
-        S.version_order = SQUARE[S.order_row].slice();
-        S.stages = buildStages();
-        S.start_iso = nowISO();
-        Debug.log('participant ' + S.participant_code + ' row ' + S.order_row + ' order ' + S.version_order.join(''));
-        advance();
-      });
-    }
-
-    // ---- Consent ----
-    var CVD_OPTS = [
-      ['rg', 'Yes, red–green'],
-      ['other', 'Yes, other or not sure which'],
-      ['think', 'I think so, never tested'],
-      ['no', 'No']
-    ];
+    // ---- Consent (first screen; identifier/order already assigned silently) ----
     function screenConsent() {
       showScreen(
         '<div class="card"><h1>Before we start</h1>' +
-        '<p class="sub">Please confirm the following. Your answers are anonymous and used only for research.</p>' +
+        '<p class="sub">Please confirm the following to take part. Your answers are anonymous and used only for research.</p>' +
         '<div class="cvd-opts">' +
         '<button type="button" class="cvd-opt" data-chk="c18"><span class="box"></span>I am 18 years or older</button>' +
         '<button type="button" class="cvd-opt" data-chk="cag"><span class="box"></span>I agree to take part. My answers are anonymous and used only for research.</button>' +
         '</div>' +
-        '<label class="q">Do you have colour blindness?</label><div class="cvd-opts" data-grp="cvd">' +
-        CVD_OPTS.map(function (o) { return '<button type="button" class="cvd-opt radio" data-cvd-val="' + o[0] + '"><span class="box"></span>' + esc(o[1]) + '</button>'; }).join('') +
-        '</div>' +
         '<div class="foot"><button type="button" class="cvd-primary" data-cvd="consent-go" disabled>Continue</button></div></div>'
       );
-      var state = { c18: false, cag: false, cvd: null };
+      var state = { c18: false, cag: false };
       var go = wrap.querySelector('[data-cvd=consent-go]');
-      function sync() { go.disabled = !(state.c18 && state.cag && state.cvd); }
+      function sync() { go.disabled = !(state.c18 && state.cag); }
       wrap.querySelectorAll('[data-chk]').forEach(function (b) {
         b.addEventListener('click', function () {
           var k = b.getAttribute('data-chk'); state[k] = !state[k];
@@ -656,17 +631,8 @@
           sync();
         });
       });
-      wrap.querySelectorAll('[data-cvd-val]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          state.cvd = b.getAttribute('data-cvd-val');
-          wrap.querySelectorAll('[data-cvd-val]').forEach(function (x) {
-            var on = x === b; x.classList.toggle('sel', on); x.querySelector('.box').innerHTML = on ? '✓' : '';
-          });
-          sync();
-        });
-      });
       go.addEventListener('click', function () {
-        S.consent_18 = state.c18; S.consent_agree = state.cag; S.cvd_answer = state.cvd; advance();
+        S.consent_18 = state.c18; S.consent_agree = state.cag; advance();
       });
     }
 
@@ -913,9 +879,9 @@
     function sessionRow() {
       var mm = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
       return {
-        session_id: S.session_id, participant_code: S.participant_code, participant_number: S.participant_number,
+        session_id: S.session_id, participant_code: S.participant_code,
         order_row: S.order_row, version_order: (S.version_order || []).join(''),
-        cvd_answer: S.cvd_answer, consent_18: S.consent_18 ? 1 : 0, consent_agree: S.consent_agree ? 1 : 0,
+        consent_18: S.consent_18 ? 1 : 0, consent_agree: S.consent_agree ? 1 : 0,
         start_iso: S.start_iso, end_iso: S.end_iso,
         total_ms: (S.start_iso && S.end_iso) ? (new Date(S.end_iso) - new Date(S.start_iso)) : '',
         user_agent: navigator.userAgent, screen_w: window.screen && screen.width, screen_h: window.screen && screen.height,

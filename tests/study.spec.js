@@ -19,9 +19,8 @@ const url = 'file://' + path.resolve('dist/index.html');
 const fails = [];
 const check = (n, ok, x) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x != null && x !== '' ? ' :: ' + x : '')); if (!ok) fails.push(n); };
 
-const EXPECTED_ORDER = {
-  1: 'ABCTSL', 2: 'BTALCS', 3: 'TLBSAC', 4: 'LSTCBA', 5: 'SCLATB', 6: 'CASBLT'
-};
+// The six balanced Latin-square rows; a session is randomly assigned one of these.
+const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT'];
 
 (async () => {
   // 1) Rebuild with the mock endpoint baked in (build injects window.STUDY_*).
@@ -66,38 +65,37 @@ const EXPECTED_ORDER = {
   const state = () => page.evaluate(() => window.CVDStudy._state());
 
   async function freshSession() {
-    await page.goto(url);
+    await page.goto(url + '?shop=1');          // plain shop: no study boot, safe place to clear storage
     await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
-    await page.goto(url + '?study=1');
+    await page.goto(url + '?study=1');          // fresh study session (auto id + random order)
     await page.evaluate(() => document.fonts.ready);
-    await waitTitle(/shopping study/i);
+    await waitTitle(/before we start/i);        // first screen is now consent
   }
 
-  async function enterParticipant(n) {
-    await page.fill('#cvd-pn', String(n));
-    await page.click('[data-cvd=start-go]');
-  }
-
-  // ---------------------------------------------------------------- Part A
-  console.log('\n--- Counterbalanced version order (participants 1..6) ---');
-  console.log('P#  | order_row | version order');
-  for (let n = 1; n <= 6; n++) {
+  // ---------------------------------------------------------------- Part A: auto id + random counterbalance
+  // No participant number is typed any more: the identifier is auto-generated and
+  // the order is randomly one of the six balanced Latin-square rows. Verify that
+  // every assignment is a valid row, codes are unique, and all six rows appear.
+  console.log('\n--- Auto identifier + random counterbalance (48 fresh sessions) ---');
+  const seenRows = new Set(); const seenCodes = new Set(); let allValid = true, allCodeFmt = true;
+  for (let i = 0; i < 48; i++) {
     await freshSession();
-    await enterParticipant(n);
-    await waitTitle(/before we start/i);
     const s = await state();
     const order = s.version_order.join('');
-    check(`P${n} code = P${String(n).padStart(3, '0')}`, s.participant_code === 'P' + String(n).padStart(3, '0'), s.participant_code);
-    check(`P${n} order = ${EXPECTED_ORDER[n]}`, order === EXPECTED_ORDER[n], order);
-    console.log(`P${n}  | ${s.order_row}         | ${order}`);
+    if (SQUARE_ROWS.indexOf(order) < 0) allValid = false;
+    if (!/^P-[0-9A-F]{6}$/.test(s.participant_code)) allCodeFmt = false;
+    seenRows.add(order); seenCodes.add(s.participant_code);
   }
+  check('every assigned order is a valid Latin-square row', allValid);
+  check('participant codes match P-XXXXXX format', allCodeFmt);
+  check('participant codes are unique', seenCodes.size === 48, `${seenCodes.size}/48`);
+  check('all six counterbalance orders appear', seenRows.size === 6, `${seenRows.size}/6: ${[...seenRows].join(' ')}`);
 
   // ---------------------------------------------------------------- helpers for a task run
   async function doConsent() {
     await page.click('[data-chk=c18]');
     await page.click('[data-chk=cag]');
-    await page.click('[data-cvd-val=no]');
-    await page.click('[data-cvd=consent-go]');
+    await page.click('[data-cvd=consent-go]');   // no colour-blindness question any more
   }
   async function barVisible() { return (await page.locator('#cvd-bar').isVisible()); }
   let easeChecked = false;
@@ -157,6 +155,7 @@ const EXPECTED_ORDER = {
     await page.waitForFunction(() => document.querySelector('#cvd-bar [data-cvd=confirm]'));
     await page.click('.hbtn[data-go=orders]');
     await page.waitForSelector('.orow');
+    if (pos === 1) { const n = await page.locator('.orow').count(); check('study mode shows exactly one order (no ambiguity)', n === 1, n); }
     await page.click('.orow >> nth=0');
     await page.waitForSelector('.step-t.cur');
     await page.click('.step-t.cur');
@@ -178,14 +177,18 @@ const EXPECTED_ORDER = {
     await page.click('[data-cvd=final-go]');
   }
 
-  // ---------------------------------------------------------------- Part B: full session (P1)
-  console.log('\n--- Full simulated session (P001) ---');
-  await freshSession();
-  await enterParticipant(1);
-  await waitTitle(/before we start/i);
+  // ---------------------------------------------------------------- Part B: full session
+  console.log('\n--- Full simulated session ---');
+  await freshSession();                         // lands on consent (auto id + order)
+  const sInit = await state();
+  const order = sInit.version_order.join('');    // whatever random order was assigned
+  check('session starts on consent (no participant-number screen)', (await screenTitle()).match(/before we start/i) != null);
+  check('auto participant code assigned', /^P-[0-9A-F]{6}$/.test(sInit.participant_code), sInit.participant_code);
+  console.log('assigned code ' + sInit.participant_code + ', order ' + order);
   await doConsent();
 
-  // Practice
+  // Practice — the instructed colour+size must NOT be the defaults, so the
+  // participant has to actually tap (Navy Blue / L; defaults are Charcoal Grey / M).
   await waitTitle(/quick practice/i);
   await page.click('[data-cvd=prac-go]');
   await page.waitForFunction(() => document.querySelector('#cvd-bar') && document.querySelector('#cvd-bar').offsetHeight > 0);
@@ -193,15 +196,20 @@ const EXPECTED_ORDER = {
   check('practice: shop pushed below bar (header offset)', await page.evaluate(() => {
     const top = getComputedStyle(document.querySelector('#hdr')).top; return parseInt(top, 10) > 0;
   }));
+  check('practice: answer not pre-selected (default colour != Navy Blue)', await page.evaluate(() => {
+    const on = document.querySelector('.colour.on .tx'); return on && on.textContent.trim() !== 'Navy Blue';
+  }));
+  check('practice: default size != L', await page.evaluate(() => {
+    const on = document.querySelector('.size.on'); return on && on.textContent.trim() !== 'L';
+  }));
   // tap targets >= 44px (spec §8) — check the bar's "I can't tell" button
   check('bar button >= 44px tall', await page.evaluate(() => {
     const b = document.querySelector('#cvd-bar [data-cvd=cant]'); return b && b.getBoundingClientRect().height >= 44;
   }));
-  // complete practice: choose size M, add
-  await page.click('.size[data-val="M"]');
+  // complete practice: choose Navy Blue, size L, add
+  await page.click('.colour[data-val="Navy Blue"]');
+  await page.click('.size[data-val="L"]');
   await page.click('[data-act=add]');
-
-  const order = EXPECTED_ORDER[1];
 
   // Part 1 — then test refresh/resume mid-Part-2
   await runPart(order, 1);
@@ -250,7 +258,7 @@ const EXPECTED_ORDER = {
   // Final + thank you
   await doFinal();
   await waitTitle(/thank you/i);
-  check('thank-you shows participant code', (await page.textContent('#cvd-screen .code')).trim() === 'P001');
+  check('thank-you shows the auto participant code', (await page.textContent('#cvd-screen .code')).trim() === sInit.participant_code, await page.textContent('#cvd-screen .code'));
   // wait for the send queue to drain
   await page.waitForFunction(() => window.CVDStudy._pending() === 0, null, { timeout: 8000 }).catch(() => {});
   check('sync queue drained', (await page.evaluate(() => window.CVDStudy._pending())) === 0);
@@ -266,7 +274,9 @@ const EXPECTED_ORDER = {
 
   const sess = store.sessions[0] || {};
   check('session version_order correct', sess.version_order === order, sess.version_order);
-  check('session has consent + cvd answer', sess.consent_18 === 1 && sess.consent_agree === 1 && sess.cvd_answer === 'no');
+  check('session has consent flags', sess.consent_18 === 1 && sess.consent_agree === 1);
+  check('session has NO cvd_answer / participant_number columns', !('cvd_answer' in sess) && !('participant_number' in sess));
+  check('session participant_code is auto format', /^P-[0-9A-F]{6}$/.test(sess.participant_code), sess.participant_code);
   check('session app_build injected', sess.app_build === 'test-build', sess.app_build);
 
   const p1 = store.trials.filter(t => t.version === order[0] && t.version_position === 1);

@@ -21,8 +21,12 @@ COMPARE = [("Colour and contrast changes", "B", "A"), ("Tick marks", "T", "B"), 
            ("Shape markers", "S", "B"), ("All cues together", "C", "B"), ("Everything", "C", "A")]
 # column, label, multiplier, unit, +1 if higher is better else -1
 METRICS = [("correct", "Tasks correct", 100, " pts", 1), ("errors", "Errors per task", 1, "", -1),
-           ("seconds", "Time when correct", 1, " s", -1), ("effort", "Mental effort 1-9", 1, "", -1),
+           ("seconds", "Time when correct", 1, " s", -1),
+           ("mental_demand", "Mental demand 0-100", 1, "", -1), ("effort", "Mental effort 0-100", 1, "", -1),
            ("ease", "Ease 1-5", 1, "", 1), ("tlx_raw", "NASA-TLX 0-100", 1, "", -1), ("clutter", "Clutter 1-5", 1, "", -1)]
+# Per-version self-reports (one value per version, not per task): shown only in the
+# "All tasks" scope so the same value isn't re-counted across a version's three tasks.
+PER_VERSION = ("mental_demand", "effort", "tlx_raw", "clutter")
 FLAGS = ["has_colour_fix", "has_ticks", "has_labels", "has_shapes"]
 NAMES = dict(zip(FLAGS, ["Colour and contrast changes", "Tick marks", "Text labels", "Shape markers"]))
 RNG = np.random.default_rng(12345)
@@ -120,7 +124,9 @@ def main():
         df = df[df["pilot"].astype(str).isin(["0", "", "nan", "False"])]
     if "is_practice" in df:
         df = df[df["is_practice"].astype(str).isin(["0", "", "nan", "False"])]
-    for c in [m[0] for m in METRICS]:
+    # Score only the metric columns actually present (older exports may lack some).
+    metrics = [m for m in METRICS if m[0] in df.columns]
+    for c in [m[0] for m in metrics]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     n = df["participant"].nunique()
     print(f"{len(df)} task rows from {n} participants")
@@ -134,8 +140,8 @@ def main():
         print(f"\n{scope}: same-person change")
         for name, to, base in COMPARE:
             print(f"  {name} ({base} to {to})")
-            for m, label, mult, unit, good in METRICS:
-                if scope != "All tasks" and m in ("tlx_raw", "clutter"):
+            for m, label, mult, unit, good in metrics:
+                if scope != "All tasks" and m in PER_VERSION:
                     continue
                 d = diffs(data, m, to, base)
                 if not len(d):
@@ -147,7 +153,7 @@ def main():
                 print(f"    {label:<19} {mean*mult:+7.2f}{unit:<4} range {lo*mult:+.2f} to {hi*mult:+.2f}  {v:<8} better for {improved}/{len(d)} people")
                 records.append(dict(part="comparison", scope=scope, change=name, versions=f"{base} to {to}", metric=label, effect=round(mean*mult, 3), low=round(lo*mult, 3), high=round(hi*mult, 3), verdict=v, people=len(d), better_for=improved))
     print("\nPrediction: effect of each change, adjusted for person, round and task")
-    for m, label, mult, unit, good in METRICS:
+    for m, label, mult, unit, good in metrics:
         r = predictive(df, m, mult)
         if r is None:
             print(f"  {label}: not enough data or no variation")

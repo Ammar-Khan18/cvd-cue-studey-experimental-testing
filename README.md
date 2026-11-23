@@ -155,7 +155,7 @@ python analysis/sheets_to_flat.py trials.csv ratings.csv --out study_flat.csv
 python analysis/cue_effects.py study_flat.csv
 ```
 
-[`sheets_to_flat.py`](analysis/sheets_to_flat.py) maps the Sheet columns to the one-row-per-task format `cue_effects.py` expects (adding the `has_colour_fix/ticks/labels/shapes` cue flags from each version), and keeps the extra metrics (`mental_demand`, `first_tap_ms`, `gap_before_ms`, …) in the flat CSV for your own analysis. Pass `--sessions sessions.csv` to drop participants who didn't finish all six versions. `cue_effects.py` then reports each cue's effect on accuracy, errors, time, effort, ease, NASA-TLX and clutter, with 95% ranges. For a quick look without Python, a pivot table in the Sheet (rows = `version`, values = mean `correct` / `duration_ms` / `raw_tlx_3`) also works.
+[`sheets_to_flat.py`](analysis/sheets_to_flat.py) maps the Sheet columns to the one-row-per-task format `cue_effects.py` expects (adding the `has_colour_fix/ticks/labels/shapes` cue flags from each version), and keeps the extra metrics (`mental_demand`, `first_tap_ms`, `gap_before_ms`, …) in the flat CSV for your own analysis. Pass `--sessions sessions.csv` to drop participants who didn't finish all six versions. `cue_effects.py` then reports each cue's effect on accuracy, errors, time, **mental demand**, effort, ease, NASA-TLX and clutter, with 95% ranges. For a quick look without Python, a pivot table in the Sheet (rows = `version`, values = mean `correct` / `duration_ms` / `raw_tlx_3`) also works.
 
 ## Data & ethics
 

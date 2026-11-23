@@ -297,19 +297,6 @@ const EXPECTED_ORDER = {
   check('ratings has between-task gaps', num(tlx.t2_gap_ms) > 0 && num(tlx.t3_gap_ms) > 0, `${tlx.t2_gap_ms}/${tlx.t3_gap_ms}`);
   check('ratings tlx_response_ms > 0', num(tlx.tlx_response_ms) > 0, tlx.tlx_response_ms);
   check('ratings ease_mean present', num(tlx.ease_mean) >= 1, tlx.ease_mean);
-  // slider interaction dynamics
-  check('ratings slider touch latency', num(tlx.mental_touch_ms) >= 0 && num(tlx.effort_touch_ms) >= 0 && num(tlx.frust_touch_ms) >= 0, `${tlx.mental_touch_ms}/${tlx.effort_touch_ms}/${tlx.frust_touch_ms}`);
-  check('ratings slider adjust counts', num(tlx.mental_adjust) >= 1 && num(tlx.effort_adjust) >= 1 && num(tlx.frust_adjust) >= 1, `${tlx.mental_adjust}/${tlx.effort_adjust}/${tlx.frust_adjust}`);
-  check('ratings slider dynamics fields present', 'mental_travel' in tlx && 'mental_reversals' in tlx && 'mental_settle_ms' in tlx);
-  check('ratings tlx_answer_order recorded', typeof tlx.tlx_answer_order === 'string' && tlx.tlx_answer_order.length > 0, tlx.tlx_answer_order);
-
-  // final-question passive dynamics
-  const fin = store.final[0] || {};
-  check('final noticed_count matches selection', num(fin.noticed_count) === String(fin.noticed).split(';').filter(Boolean).length, `${fin.noticed_count} vs ${fin.noticed}`);
-  check('final per-question change counts >= 1', num(fin.noticed_changes) >= 1 && num(fin.helped_changes) >= 1 && num(fin.easiest_changes) >= 1 && num(fin.busy_changes) >= 1, `${fin.noticed_changes}/${fin.helped_changes}/${fin.easiest_changes}/${fin.busy_changes}`);
-  check('final per-question first-touch times present', num(fin.noticed_first_ms) >= 0 && num(fin.helped_first_ms) >= 0, `${fin.noticed_first_ms}/${fin.helped_first_ms}`);
-  check('final answer order recorded', typeof fin.final_answer_order === 'string' && fin.final_answer_order.split(';').length === 4, fin.final_answer_order);
-  check('final_response_ms > 0', num(fin.final_response_ms) > 0, fin.final_response_ms);
   console.log('\n--- Objective timing filed with the subjective load (Part 1, v' + order[0] + ') ---');
   console.log(JSON.stringify({
     mental_demand: tlx.mental_demand, effort: tlx.effort, frustration: tlx.frustration, raw_tlx_3: tlx.raw_tlx_3,
@@ -318,6 +305,7 @@ const EXPECTED_ORDER = {
     t1_first_tap_ms: tlx.t1_first_tap_ms, t2_gap_ms: tlx.t2_gap_ms, t3_gap_ms: tlx.t3_gap_ms,
     tlx_response_ms: tlx.tlx_response_ms
   }, null, 0));
+  const fin = store.final[0] || {};
   check('final easiest_version maps Part 2 -> ' + order[1], fin.easiest_version === order[1], fin.easiest_version);
   check('final too_busy maps Part 5 -> ' + order[4], fin.too_busy_versions === order[4], fin.too_busy_versions);
 

@@ -279,8 +279,32 @@ const EXPECTED_ORDER = {
   console.log('\n--- One example trials row per task (Part 1, version ' + order[0] + ') ---');
   ['t1', 't2', 't3'].forEach(t => { const r = byTask(t); if (r) console.log(t + ': ' + JSON.stringify(r)); });
 
+  // ---- Hidden timing metrics (objective companions to the self-reported load) ----
+  const num = x => (x === '' || x == null) ? null : +x;
+  const tr1 = byTask('t1');
+  check('trial has numeric duration_ms', num(tr1.duration_ms) > 0, tr1.duration_ms);
+  check('trial has gap_before_ms field', 'gap_before_ms' in tr1 && num(tr1.gap_before_ms) != null, tr1.gap_before_ms);
+  check('trial has ease_ms (dwell on ease screen)', num(tr1.ease_ms) >= 0, tr1.ease_ms);
+  check('t2 gap_before_ms > 0 (time between tasks)', num(byTask('t2').gap_before_ms) > 0, byTask('t2').gap_before_ms);
+
   const tlx = store.ratings.find(r => r.version === order[0]);
   check('TLX raw_tlx_3 = mean of three', tlx && Math.abs(tlx.raw_tlx_3 - (40 + 55 + 20) / 3) < 0.6, tlx && tlx.raw_tlx_3);
+  // objective timing filed alongside the subjective rating, same row
+  check('ratings row carries per-task durations', num(tlx.t1_ms) > 0 && num(tlx.t2_ms) > 0 && num(tlx.t3_ms) > 0, `${tlx.t1_ms}/${tlx.t2_ms}/${tlx.t3_ms}`);
+  check('ratings tasks_ms = sum of t1..t3', num(tlx.tasks_ms) === num(tlx.t1_ms) + num(tlx.t2_ms) + num(tlx.t3_ms), tlx.tasks_ms);
+  check('ratings part_ms >= tasks_ms', num(tlx.part_ms) >= num(tlx.tasks_ms), `${tlx.part_ms} >= ${tlx.tasks_ms}`);
+  check('ratings has reaction times (first_tap)', num(tlx.t1_first_tap_ms) >= 0 && num(tlx.t2_first_tap_ms) >= 0, `${tlx.t1_first_tap_ms}/${tlx.t2_first_tap_ms}`);
+  check('ratings has between-task gaps', num(tlx.t2_gap_ms) > 0 && num(tlx.t3_gap_ms) > 0, `${tlx.t2_gap_ms}/${tlx.t3_gap_ms}`);
+  check('ratings tlx_response_ms > 0', num(tlx.tlx_response_ms) > 0, tlx.tlx_response_ms);
+  check('ratings ease_mean present', num(tlx.ease_mean) >= 1, tlx.ease_mean);
+  console.log('\n--- Objective timing filed with the subjective load (Part 1, v' + order[0] + ') ---');
+  console.log(JSON.stringify({
+    mental_demand: tlx.mental_demand, effort: tlx.effort, frustration: tlx.frustration, raw_tlx_3: tlx.raw_tlx_3,
+    ease_mean: tlx.ease_mean, tasks_ms: tlx.tasks_ms, part_ms: tlx.part_ms,
+    t1_ms: tlx.t1_ms, t2_ms: tlx.t2_ms, t3_ms: tlx.t3_ms,
+    t1_first_tap_ms: tlx.t1_first_tap_ms, t2_gap_ms: tlx.t2_gap_ms, t3_gap_ms: tlx.t3_gap_ms,
+    tlx_response_ms: tlx.tlx_response_ms
+  }, null, 0));
   const fin = store.final[0] || {};
   check('final easiest_version maps Part 2 -> ' + order[1], fin.easiest_version === order[1], fin.easiest_version);
   check('final too_busy maps Part 5 -> ' + order[4], fin.too_busy_versions === order[4], fin.too_busy_versions);

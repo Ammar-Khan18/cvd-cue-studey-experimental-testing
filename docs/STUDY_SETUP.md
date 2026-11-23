@@ -109,8 +109,8 @@ it goes. (The plain shop, if you need it, is at `?shop=1`.)
 | Tab | One row per | Key columns |
 |---|---|---|
 | `sessions` | session | `participant_code`, `order_row`, `version_order`, `cvd_answer`, consent flags, device/media-query info, `total_ms`, `app_build` |
-| `trials` | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, `ease_rating` |
-| `ratings` | version (6 per session) | NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear` |
+| `trials` | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen) |
+| `ratings` | version (6 per session) | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
 | `final` | session | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions` |
 | `events` | interaction | `event_type`, `target`, `target_state`, `t_ms`, `timestamp` |
 
@@ -118,6 +118,15 @@ it goes. (The plain shop, if you need it, is at `?shop=1`.)
 and `ratings` to `sessions` on `session_id`. The `easiest_version` /
 `too_busy_versions` fields in `final` are already mapped from the participant's
 "Part N" answers back to the version **letters**.
+
+**Objective load proxies.** Self-reported mental load (the 0–100 NASA-TLX
+sliders) is hard for participants to quantify, so every `ratings` row also
+carries **passively measured timing** for the same part — task durations
+(`t1_ms`…`t3_ms`, `tasks_ms`), **reaction times** (`t*_first_tap_ms`), and the
+**gaps between tasks** (`t2_gap_ms`, `t3_gap_ms`). Longer durations / reaction
+times / gaps tend to track higher cognitive load, so you can correlate them with
+`mental_demand` (and use them when a participant's slider is noisy). Per-task
+timing also lives in `trials` (`duration_ms`, `first_tap_ms`, `gap_before_ms`).
 
 ## Privacy
 

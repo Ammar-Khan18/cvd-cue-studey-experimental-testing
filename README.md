@@ -73,6 +73,8 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
 
 **What it records (passively, no extra effort from the participant):** every tap (including on disabled swatches), timings relative to each task start, route changes, tab-switches, and selections — plus **one summary row per task** (correct/`cant_tell`, duration, first-tap time, tap counts, wrong taps, selection changes, ease). Rows are written to five Google-Sheet tabs: `sessions`, `trials`, `ratings`, `final`, `events`.
 
+**Objective cognitive-load proxies.** Because a 0–100 "mental demand" slider is hard to self-quantify, every `ratings` row pairs the subjective NASA-TLX numbers with **passively measured timing for the same part** — per-task durations, **reaction times** (time to first tap), and the **gaps between tasks** — so task time can corroborate (or stand in for) the self-report. Per-task timing (`duration_ms`, `first_tap_ms`, `gap_before_ms`, `ease_ms`) is also in `trials`. Longer times generally track higher load.
+
 **Robustness:** session state is persisted to `localStorage`, so a refresh resumes at the **same version and task**. Outgoing rows are queued in `localStorage`, retried with backoff, and flushed on page-hide via `sendBeacon`, so nothing is lost on a refresh or a brief drop-out.
 
 **No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`?debug=1`** to see a live event-log panel (and the CSV button) at any time.

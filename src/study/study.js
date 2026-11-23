@@ -280,10 +280,12 @@
       document.body.classList.remove('cvd-study');
       measureBar();
     }
+    var screenShownAt = 0; // ms timestamp the current overlay screen became visible (for dwell timing)
     function showScreen(html) {
       wrap.innerHTML = html;
       screen.classList.add('on');
       screen.scrollTop = 0;
+      screenShownAt = Date.now();
       hideBar();
     }
     function hideScreen() { screen.classList.remove('on'); }
@@ -292,6 +294,7 @@
     //  LOGGING
     // =====================================================================
     var task = null; // active task context (see startTask)
+    function num(x) { return (x === '' || x == null) ? null : +x; }
 
     function logEvent(type, target, target_state) {
       var st = stage();
@@ -457,6 +460,10 @@
         selection: null, selection_changes: 0, soldout_or_unavailable_taps: 0,
         left_tab: 0, given: null, cant_tell: 0, _groupSel: null
       };
+      // Between-task gap: time from the previous task's end (through the ease
+      // screen) to this task's start. For Task 1 it's measured from the part's
+      // Start press. This is an objective companion to the self-reported load.
+      task.gap_before_ms = (S.part && S.part.lastEndAt != null) ? Math.max(0, task.t0 - S.part.lastEndAt) : 0;
       hideScreen();
       document.body.classList.remove('cvd-t2');
       if (st.task === 't2') document.body.classList.add('cvd-t2'); // neutralise shop swatch selection styling
@@ -544,8 +551,19 @@
           taps_total: task.taps_total, wrong_taps: task.wrong_taps,
           selection_changes: task.selection_changes,
           soldout_or_unavailable_taps: task.soldout_or_unavailable_taps,
-          left_tab: task.left_tab, ease_rating: ''
+          left_tab: task.left_tab,
+          gap_before_ms: task.gap_before_ms == null ? '' : task.gap_before_ms, // objective "between tasks" time
+          ease_rating: '', ease_ms: '' // filled by the following ease screen
         };
+        // Keep this task's timing in the per-part accumulator so the TLX screen
+        // can file the objective numbers alongside the subjective load rating.
+        if (S.part && S.part.t) {
+          S.part.t[task.task] = {
+            duration_ms: duration, first_tap_ms: task.first_tap_ms,
+            gap_before_ms: task.gap_before_ms, taps_total: task.taps_total, wrong_taps: task.wrong_taps
+          };
+          S.part.lastEndAt = Date.now();
+        }
       }
       task = null;
       Sync.flushNow();   // flush the event batch on every task_end
@@ -677,7 +695,11 @@
         '<p class="sub">Three short tasks in this part. Take your time.</p>' +
         '<div class="foot"><button type="button" class="cvd-primary" data-cvd="inter-go">Start Part ' + st.pos + '</button></div></div>'
       );
-      wrap.querySelector('[data-cvd=inter-go]').addEventListener('click', function () { shop.resetSession(); advance(); });
+      wrap.querySelector('[data-cvd=inter-go]').addEventListener('click', function () {
+        // Begin timing the part here (Start press). lastEndAt seeds the gap for Task 1.
+        S.part = { v: st.v, pos: st.pos, startedAt: Date.now(), lastEndAt: Date.now(), t: {} };
+        shop.resetSession(); advance();
+      });
     }
 
     // ---- Ease rating (1..5, one tap auto-advance) ----
@@ -693,8 +715,10 @@
       wrap.querySelectorAll('[data-ease]').forEach(function (b) {
         b.addEventListener('click', function () {
           var val = +b.getAttribute('data-ease');
+          var easeMs = Date.now() - screenShownAt; // how long they dwelt before rating
           logEvent('rating', 'ease:' + val, '');
-          if (S.pendingTrial) { S.pendingTrial.ease_rating = val; Sync.enqueue('trials', S.pendingTrial); S.pendingTrial = null; Sync.flushNow(); }
+          if (S.pendingTrial) { S.pendingTrial.ease_rating = val; S.pendingTrial.ease_ms = easeMs; Sync.enqueue('trials', S.pendingTrial); S.pendingTrial = null; Sync.flushNow(); }
+          if (S.part && S.part.t && S.part.t[st.task]) { S.part.t[st.task].ease_rating = val; S.part.t[st.task].ease_ms = easeMs; }
           advance();
         });
       });
@@ -738,11 +762,31 @@
       });
       go.addEventListener('click', function () {
         var raw = Math.round(((vals.mental + vals.effort + vals.frust) / 3) * 10) / 10;
+        // Objective timing for this part, paired with the subjective load above so
+        // task time / reaction time can stand in where the 0–100 rating is noisy.
+        var t = (S.part && S.part.t) || {};
+        var g = function (k, f) { return (t[k] && t[k][f] != null) ? t[k][f] : ''; };
+        var d1 = num(g('t1', 'duration_ms')), d2 = num(g('t2', 'duration_ms')), d3 = num(g('t3', 'duration_ms'));
+        var e1 = num(g('t1', 'ease_rating')), e2 = num(g('t2', 'ease_rating')), e3 = num(g('t3', 'ease_rating'));
+        var easeMean = (e1 != null && e2 != null && e3 != null) ? Math.round(((e1 + e2 + e3) / 3) * 10) / 10 : '';
+        var tasksMs = (d1 || 0) + (d2 || 0) + (d3 || 0);
+        var sumTaps = (num(g('t1', 'taps_total')) || 0) + (num(g('t2', 'taps_total')) || 0) + (num(g('t3', 'taps_total')) || 0);
+        var sumWrong = (num(g('t1', 'wrong_taps')) || 0) + (num(g('t2', 'wrong_taps')) || 0) + (num(g('t3', 'wrong_taps')) || 0);
         Sync.enqueue('ratings', {
           session_id: S.session_id, participant_code: S.participant_code,
           version: st.v, version_position: st.pos,
+          // --- subjective (self-reported) ---
           mental_demand: vals.mental, effort: vals.effort, frustration: vals.frust,
-          raw_tlx_3: raw, cluttered: vals.cluttered, clear: vals.clear
+          raw_tlx_3: raw, cluttered: vals.cluttered, clear: vals.clear,
+          // --- objective (passively timed) companions ---
+          t1_ms: g('t1', 'duration_ms'), t2_ms: g('t2', 'duration_ms'), t3_ms: g('t3', 'duration_ms'),
+          tasks_ms: tasksMs,
+          t1_first_tap_ms: g('t1', 'first_tap_ms'), t2_first_tap_ms: g('t2', 'first_tap_ms'), t3_first_tap_ms: g('t3', 'first_tap_ms'),
+          t2_gap_ms: g('t2', 'gap_before_ms'), t3_gap_ms: g('t3', 'gap_before_ms'),
+          part_taps: sumTaps, part_wrong_taps: sumWrong,
+          ease_mean: easeMean,
+          tlx_response_ms: Date.now() - screenShownAt,          // time deliberating on the TLX screen
+          part_ms: (S.part && S.part.startedAt) ? (Date.now() - S.part.startedAt) : '' // whole-part wall-clock
         });
         Sync.flushNow();
         advance();

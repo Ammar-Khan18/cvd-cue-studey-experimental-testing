@@ -74,7 +74,7 @@ const count = (p, sel) => p.locator(sel).count();
   check('cart cleared after order', (await count(p, '.hcart .cnt')) === 0);
 
   // ---- Order tracking cues (C vs A) ----
-  await p.click('.orow >> nth=0'); check('track timeline', (await count(p, '.step-t')) === 5);
+  await p.click('.orow >> nth=0'); check('track timeline', (await count(p, '.step-t')) === 6);
   check('C tracking label pill', (await count(p, '.pill')) === 1);
   check('C completed steps show ticks', (await count(p, '.step-t:not(.cur) .rl svg path')) > 0);
   await p.screenshot({ path: `${out}/track-C.png` });
@@ -93,6 +93,47 @@ const count = (p, sel) => p.locator(sel).count();
   // ---- Responsive: no horizontal overflow on a narrow desktop/tablet width ----
   await p.setViewportSize({ width: 820, height: 900 }); await p.goto(url);
   check('no sideways scroll at 820px', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+
+  // ---- Per-version answer data differs (sold colour / low colour / tracking step / Task 1 target addable) ----
+  // Spec-side source of truth; must match src/studyConfig (STUDY) exactly.
+  const DATA = {
+    A: { sold: 'Olive Green',   low: 'Brown',       step: 'Out for Delivery',            target: ['Maroon', 'L'] },
+    B: { sold: 'Maroon',        low: 'Olive Green', step: 'Shipped',                     target: ['Navy Blue', 'S'] },
+    T: { sold: 'Brown',         low: 'Navy Blue',   step: 'Departed from Our Warehouse', target: ['Charcoal Grey', 'M'] },
+    L: { sold: 'Black',         low: 'Maroon',      step: 'Reached Delivery Facility',   target: ['Brown', 'L'] },
+    S: { sold: 'Charcoal Grey', low: 'Olive Green', step: 'Packed by Seller',            target: ['Navy Blue', 'L'] },
+    C: { sold: 'Navy Blue',     low: 'Brown',       step: 'Delivered',                   target: ['Black', 'S'] },
+  };
+  console.log('\n--- Per-version answer key (verified in app) ---');
+  console.log('Ver | Sold-out      | Low-stock     | Current step                  | Task 1 target     | Addable');
+  for (const v of VERS) {
+    const d = DATA[v];
+    await p.goto(url + '?v=' + v + '#/product'); await p.evaluate(() => document.fonts.ready);
+    const soldTxt = (await p.textContent('.colour.sold .tx')).trim();
+    const lowTxt = (await p.textContent('.colour.low .tx')).trim();
+    const soldDisabled = (await p.getAttribute('.colour.sold', 'aria-disabled')) === 'true'
+      && (await count(p, '.colour.sold[data-act]')) === 0;
+    check(`${v} sold-out colour = ${d.sold}`, soldTxt === d.sold, soldTxt);
+    check(`${v} low-stock colour = ${d.low}`, lowTxt === d.low, lowTxt);
+    check(`${v} sold-out not addable (disabled, no data-act)`, soldDisabled);
+    // default colour is neither the sold-out colour nor the Task 1 target
+    const def = (await p.textContent('.colour.on .tx')).trim();
+    check(`${v} default colour not target/sold`, def !== d.target[0] && def !== d.sold, def);
+    // Task 1 target: selectable + size available + addable to cart
+    await p.click(`.colour[data-val="${d.target[0]}"]`);
+    await p.click(`.size[data-val="${d.target[1]}"]`);
+    await p.click('[data-act=add]');
+    const addable = (await count(p, '.citem')) >= 1
+      && (await p.textContent('.citem .meta')).includes(d.target[0])
+      && (await p.textContent('.citem .meta')).includes('Size ' + d.target[1]);
+    check(`${v} Task 1 target ${d.target[0]} ${d.target[1]} addable`, addable);
+    // tracking current step
+    await p.goto(url + '?v=' + v + '#/track'); await p.evaluate(() => document.fonts.ready);
+    const curStep = (await p.textContent('.step-t.cur .bb h4')).trim();
+    check(`${v} tracking step = ${d.step}`, curStep === d.step, curStep);
+    const pad = (s, n) => (s + ' '.repeat(n)).slice(0, n);
+    console.log(`${v}   | ${pad(soldTxt, 13)} | ${pad(lowTxt, 13)} | ${pad(curStep, 29)} | ${pad(d.target.join(' '), 17)} | ${addable ? 'yes' : 'NO'}`);
+  }
 
   check('no page errors', !errs.length, errs.join(';'));
   console.log(fails.length ? fails.length + ' FAILED' : 'ALL PASSED'); await b.close();

@@ -34,6 +34,26 @@ Each version differs from the next by exactly **one** factor, on every page. Sto
 
 The shop **records nothing** — measure task performance and ratings on the separate questionnaire.
 
+## Answer key (per-version study data)
+
+Participants run **all six versions in a row**, so the *answers* to the stock and tracking tasks must differ per version (otherwise they memorise them after version A). Only the **data** below changes per version — every version's visual cue treatment stays exactly as described in the table above. All of this lives in one place: the **`STUDY`** config object in [`src/index.html`](src/index.html) (keyed by version), consumed by the product page and the tracking page. The e2e suite and a dev-time startup assertion both verify these values and the Task 1 targets.
+
+On the **Cotton Round Neck T-Shirt** product page, one colour is **Sold Out** (disabled, not addable) and one is **low stock** ("Only 2 left"). On the **order-tracking** page one step is the **current** stage.
+
+| Version | Sold-out colour | Low-stock colour ("Only 2 left") | Current tracking step | Task 1 target (colour + size) |
+|---|---|---|---|---|
+| A — Original | Olive Green | Brown | Out for Delivery | **Maroon**, size **L** |
+| B — Colours fixed | Maroon | Olive Green | Shipped | **Navy Blue**, size **S** |
+| T — Colours + ticks | Brown | Navy Blue | Departed from Our Warehouse | **Charcoal Grey**, size **M** |
+| L — Colours + labels | Black | Maroon | Reached Delivery Facility | **Brown**, size **L** |
+| S — Colours + shapes | Charcoal Grey | Olive Green | Packed by Seller | **Navy Blue**, size **L** |
+| C — Colours + all cues | Navy Blue | Brown | Delivered | **Black**, size **S** |
+
+- **Product colours** (fixed set): Black, Charcoal Grey, Maroon, Brown, Navy Blue, Olive Green.
+- **Sizes**: S, M, L available; XL, XXL unavailable — for every colour that isn't sold out.
+- **Tracking steps**, in order: Packed by Seller → Departed from Our Warehouse → Shipped → Reached Delivery Facility → Out for Delivery → **Delivered**. Steps before the current one show as completed, the current one is highlighted, and later steps show as upcoming (greyed, not yet reached). When the current step is *Delivered*, the banner reads "Delivered!" instead of "On The Way!".
+- **Task 1 targets** are guaranteed addable (colour not sold out, size available), and the **default selected colour** on the product page is never the version's Task 1 target or its sold-out colour, so participants must actively choose.
+
 ## Quick start
 
 ```bash

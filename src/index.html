@@ -144,6 +144,12 @@ img{max-width:100%}
 .s-low{color:var(--low)} .s-low .dot{background:var(--low)}
 .s-sold{color:var(--sold)} .s-sold .dot{background:var(--sold)}
 
+/* ---- On-page symbol key/legend (ticks / shapes versions only) ---- */
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 0 2px;padding:9px 12px;background:#fafafa;border:1px solid #ececec;border-radius:8px;font-size:12px;color:var(--ink2);line-height:1.2}
+.legend .lgt{font-weight:700;color:var(--ink)}
+.legend .lgi{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend .lgs{display:inline-flex;align-items:center;gap:3px}
+
 /* ---- Cart / checkout ---- */
 .twocol{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:24px;align-items:start}
 .panel{background:#fff;border:1px solid #eee;border-radius:10px;overflow:hidden}
@@ -351,6 +357,28 @@ function orderStat(v,o){
   return '<span class="ostat '+cls+'">'+(k.shape?shp:'')+(k.tick?tk:'')+'<span class="dot"></span>'+(k.label?o.label:'')+'</span>';
 }
 
+/* On-page legend/key for the non-colour SYMBOL cues (ticks and/or shapes). Shown
+   only for versions that actually use symbols (T, S, C) — never A/B (colour only)
+   or L (text labels are self-explanatory). It mirrors the exact marks the page
+   draws for each state, so a participant can map symbol -> meaning. */
+function legend(v,kind){
+  var k=cf(v);
+  if(kind==='track'){
+    if(!k.tick)return '';   /* only tick versions add a non-colour step symbol */
+    return '<div class="legend"><span class="lgt">Key</span>'+
+      '<span class="lgi"><span class="lgs">'+I.truck+'</span>Current step</span>'+
+      '<span class="lgi"><span class="lgs">'+I.done+'</span>Completed step</span></div>';
+  }
+  if(!k.tick&&!k.shape)return '';
+  function row(state,txt){
+    var c='var(--'+(state==='in'?'ok':state==='low'?'low':'sold')+')';
+    var sym=(k.shape?(state==='in'?I.shpIn(c):state==='low'?I.shpLow(c):I.shpSold(c)):'')+
+            (k.tick?(state==='in'?I.okBadge(c):state==='low'?I.alert(c):I.noBadge(c)):'');
+    return '<span class="lgi"><span class="lgs">'+sym+'</span>'+txt+'</span>';
+  }
+  return '<div class="legend"><span class="lgt">Key</span>'+row('in','In stock')+row('low','Low stock')+row('sold','Sold out')+'</div>';
+}
+
 /* ---------------- State ---------------- */
 var ROUTES={home:1,search:1,product:1,cart:1,checkout:1,orders:1,track:1};
 var W={v:'C',route:'home',pi:0,colour:'Charcoal Grey',size:'M',qty:1,pay:'cod',cart:[],justPlaced:false,trackCur:0};
@@ -428,7 +456,7 @@ function product(v){
     '<div class="lbl"><h3>Colour Family</h3></div><div class="colours">'+swatches+'</div>'+
     '<div class="lbl"><h3>Size</h3><span class="guide">'+I.ruler+'Size Guide</span></div><div class="int">Int</div><div class="sizes">'+sizes+'</div>'+
     '<p class="picked">'+picked+'</p>'+
-    '<div class="pstock">'+stockMark(v,colourState(v,W.colour),LOW_N)+'</div>'+
+    '<div class="pstock">'+stockMark(v,colourState(v,W.colour),LOW_N)+'</div>'+legend(v,'stock')+
     '<div class="qtyrow"><span class="lab">Quantity</span><div class="step"><button data-act="minus" aria-label="Decrease"'+(W.qty<=1?' disabled':'')+'>−</button><span>'+W.qty+'</span><button data-act="plus" aria-label="Increase"'+(W.qty>=10?' disabled':'')+'>+</button></div></div>'+
     '<div class="cta2"><button class="buy" data-act="add">Buy Now</button><button class="add" data-act="add">Add to Cart</button></div>'+
    '</div></div>';
@@ -482,7 +510,7 @@ function track(v){
     ? '<div class="banner" style="background:var(--ok)"><h2>Delivered!</h2><p>Your package was delivered on</p><strong>25 Oct</strong><i></i><p>Delivered by Local Standard Delivery Service</p></div>'
     : '<div class="banner"><h2>On The Way!</h2><p>Estimated delivery date is</p><strong>25 Oct</strong><i></i><p>Shipped by Local Standard Delivery Service</p></div>';
   return '<div class="crumb"><button data-go="orders">My Orders</button> › <span>Delivery Detail</span></div>'+
-   '<div class="track"><div class="tl">'+steps+'</div>'+
+   '<div class="track"><div class="tl">'+legend(v,'track')+steps+'</div>'+
    '<div>'+banner+
    '<div class="dcard"><h3>Delivery Partner: QuickShip Courier</h3><div class="tn">Tracking Number <span>'+o.num+'</span></div><p class="rc">Receiver: Test User · Model Town, Lahore</p></div></div></div>';
 }

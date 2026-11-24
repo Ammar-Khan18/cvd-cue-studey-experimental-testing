@@ -73,6 +73,8 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
 
 In study mode the **My Orders** screen shows a **single ongoing order** (so Task 3's *"open the order"* is unambiguous); the plain shop keeps the full three-order list.
 
+**Symbol key.** Versions that use non-colour **symbols** (T ticks, S shapes, C both) show an always-visible **"Key"** on the product and tracking pages mapping each symbol to its meaning (e.g. `○ In stock · △ Low stock · □ Sold out`; `🚚 Current step · ✓ Completed step`). A/B (colour only) and L (text labels) show no key. *Design note:* an on-page key adds a small amount of text to the shapes version (S), so S is no longer purely non-textual — keep that in mind when comparing S against B/L.
+
 **What it records (passively, no extra effort from the participant):** every tap (including on disabled swatches), timings relative to each task start, route changes, tab-switches, and selections — plus **one summary row per task** (correct/`cant_tell`, duration, first-tap time, tap counts, wrong taps, selection changes, ease). Rows are written to five Google-Sheet tabs: `sessions`, `trials`, `ratings`, `final`, `events`.
 
 **Objective cognitive-load proxies.** Because a 0–100 "mental demand" slider is hard to self-quantify, every `ratings` row pairs the subjective NASA-TLX numbers with **passively measured timing for the same part** — per-task durations, **reaction times** (time to first tap), and the **gaps between tasks** — so task time can corroborate (or stand in for) the self-report. Per-task timing (`duration_ms`, `first_tap_ms`, `gap_before_ms`, `ease_ms`) is also in `trials`. Longer times generally track higher load.

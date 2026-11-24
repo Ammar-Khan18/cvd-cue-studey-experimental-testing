@@ -46,6 +46,8 @@ const count = (p, sel) => p.locator(sel).count();
     check(`${v} selected summary`, (await p.textContent('.picked')).startsWith('Selected') === !!label);
     check(`${v} stock line present`, (await count(p, '.pstock .stk')) === 1);
     check(`${v} stock text only when labels`, (await count(p, '.pstock .stk .t')) === (label ? 1 : 0));
+    // Symbol key/legend: present only for symbol versions (ticks or shapes), not A/B/L
+    check(`${v} stock legend only with symbols`, (await count(p, '.pdp .legend')) === ((tick || shape) ? 1 : 0));
   }
   await p.screenshot({ path: `${out}/product-C.png` });
 
@@ -78,9 +80,11 @@ const count = (p, sel) => p.locator(sel).count();
   await p.click('.orow >> nth=0'); check('track timeline', (await count(p, '.step-t')) === 6);
   check('C tracking label pill', (await count(p, '.pill')) === 1);
   check('C completed steps show ticks', (await count(p, '.step-t:not(.cur) .rl svg path')) > 0);
+  check('C tracking legend present (tick version)', (await count(p, '.track .legend')) === 1);
   await p.screenshot({ path: `${out}/track-C.png` });
   await p.selectOption('#vpick', 'A');
   check('A tracking no pill', (await count(p, '.pill')) === 0);
+  check('A tracking no legend (no symbols)', (await count(p, '.track .legend')) === 0);
 
   // ---- Empty cart state ----
   await p.click('[data-go=cart]'); check('cart empty state', (await count(p, '.empty')) === 1);

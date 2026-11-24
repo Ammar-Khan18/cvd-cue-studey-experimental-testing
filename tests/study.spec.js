@@ -319,6 +319,15 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
   check('final easiest_version maps Part 2 -> ' + order[1], fin.easiest_version === order[1], fin.easiest_version);
   check('final too_busy maps Part 5 -> ' + order[4], fin.too_busy_versions === order[4], fin.too_busy_versions);
 
+  // ---------------------------------------------------------------- "Start new participant" resets in the same browser
+  check('thank-you has Start new participant button', (await page.locator('#cvd-screen [data-cvd=new]').count()) === 1);
+  await page.click('#cvd-screen [data-cvd=new]');           // clears session + reloads
+  await page.evaluate(() => document.fonts.ready);
+  await waitTitle(/before we start/i);                       // fresh session -> consent
+  const sNew = await state();
+  check('new participant gets a different code', sNew.participant_code !== sInit.participant_code, `${sInit.participant_code} -> ${sNew.participant_code}`);
+  check('new session starts at the beginning (ptr 0)', sNew.ptr === 0, sNew.ptr);
+
   // ---------------------------------------------------------------- tap-target / overflow sanity
   await page.setViewportSize({ width: 360, height: 800 });
   check('no sideways scroll at 360px', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));

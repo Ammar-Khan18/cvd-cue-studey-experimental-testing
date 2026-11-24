@@ -870,10 +870,27 @@
       }
       tick();
       // Facilitator CSV always available on ?debug=1
-      if (DEBUG && !act.childElementCount) {
-        var b2 = document.createElement('button'); b2.className = 'cvd-ghost'; b2.textContent = 'Download CSV (facilitator)';
+      if (DEBUG && !act.querySelector('[data-csv]')) {
+        var b2 = document.createElement('button'); b2.className = 'cvd-ghost'; b2.setAttribute('data-csv', '1'); b2.textContent = 'Download CSV (facilitator)';
         b2.addEventListener('click', downloadCSV); act.appendChild(b2);
       }
+      // Facilitator: start a fresh session on the SAME device/browser (the session
+      // is saved in localStorage, so without this a reload just resumes this screen).
+      var nb = document.createElement('button');
+      nb.className = 'cvd-primary'; nb.setAttribute('data-cvd', 'new'); nb.textContent = 'Start new participant';
+      nb.addEventListener('click', function () {
+        if (HAS_ENDPOINT && Sync.pending() && !confirm('There are still ' + Sync.pending() + ' rows waiting to save. Start a new participant anyway?')) return;
+        startNewParticipant();
+      });
+      act.appendChild(nb);
+    }
+
+    // Clear just the session (NOT the send queue, so any unsent rows still flush)
+    // and reload into a fresh study session.
+    function startNewParticipant() {
+      try { localStorage.removeItem(LS_SESSION); } catch (e) {}
+      window.__CVD_BOOTED__ = false;
+      location.reload();
     }
 
     function sessionRow() {

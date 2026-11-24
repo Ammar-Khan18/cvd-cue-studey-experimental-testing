@@ -103,6 +103,11 @@ screen if you want to note it against a participant.
 - The thank-you screen shows **"All data saved"** once the send queue is empty.
   If it still says *"Saving…"*, keep the page open until it clears (data is
   queued in `localStorage` and retried, so a brief drop-out is safe).
+- **Running several participants on one device:** the session is saved per
+  browser, so a reload resumes the finished screen. Tap **"Start new
+  participant"** on the thank-you screen to clear it and begin a fresh session.
+  (If each participant uses their own device, every browser starts fresh on its
+  own — nothing to do.)
 
 ---
 

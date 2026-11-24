@@ -69,7 +69,7 @@ Open the site (e.g. `https://your-app.vercel.app/`) and it is a **self-contained
    - **Task 3** — open My Orders → the order → tap its **current** delivery step and Confirm.
    - After each task: a one-tap **"How easy was this task?"** (1–5). After the three tasks: **NASA-TLX** (mental demand / effort / frustration sliders, 0–100, thumb hidden until touched) plus *"cluttered"* and *"clear to read"* (1–5).
 5. **Final questions** — which cues you noticed / which helped most / easiest part / parts that felt too busy (all tap-only; part numbers map back to version letters).
-6. **Thank-you** — shows the auto-assigned participant code and a sync status that waits until all data is saved.
+6. **Thank-you** — shows the auto-assigned participant code, a sync status that waits until all data is saved, and a **"Start new participant"** button that clears the session and begins a fresh one (for running several participants on the same device).
 
 In study mode the **My Orders** screen shows a **single ongoing order** (so Task 3's *"open the order"* is unambiguous); the plain shop keeps the full three-order list.
 
@@ -140,6 +140,7 @@ No environment variables are required to deploy. Share the production URL `https
 2. On one device (fixed lighting/brightness), open the site (study mode is the default; no URL params needed).
 3. A code and counterbalanced order are assigned automatically. The app runs consent → practice → six parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to enter or record by hand.
 4. Wait for **"All data saved"** on the thank-you screen before closing (offline: use **Download CSV**).
+5. **Next participant:** if each person uses their own device, just share the URL (each browser gets a fresh session automatically). If you reuse one device, tap **"Start new participant"** on the thank-you screen — the session is saved per browser, so without that a reload resumes the finished screen.
 
 **Manual (legacy) — plain shop:** open the shop, set the version with the header dropdown per the counterbalanced order, and record answers/ratings on the separate `questionnaire.txt`. If you digitise results into a CSV with the columns listed there, `analysis/cue_effects.py` still produces the per-cue effects.
 

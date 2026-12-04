@@ -34,6 +34,11 @@
   // us spot several sessions run from the same device/browser.
   var LS_DEVICE = 'cvd.study.device.v1';
   var DEBUG = /[?&]debug=1\b/.test(location.search);
+  // Facilitator preview: ?preview=<screen> jumps straight to one screen in a
+  // THROWAWAY session — nothing is logged and the real saved session is left
+  // untouched. Screens: consent, practice, interstitial, rating, tlx, final,
+  // thankyou (e.g. ?study=1&preview=final).
+  var PREVIEW = ((/[?&]preview=([a-z]+)/i.exec(location.search) || [])[1] || '').toLowerCase();
 
   // The six cue versions. The per-session order is a full random shuffle of these
   // (see shuffle() / fresh-session setup), not one of a handful of fixed rows, so
@@ -245,7 +250,9 @@
     var PRACTICE_INDEX = 7;              // Adjustable LED Desk Lamp (neutral, in stock)
 
     // -------------------------------------------------- session record
-    var S = readLS(LS_SESSION, null);
+    // In preview mode we always start a throwaway session (never load or write
+    // the real one), so previewing a screen can't disturb a participant in flight.
+    var S = PREVIEW ? null : readLS(LS_SESSION, null);
     var fresh = !S || !S.session_id;
     if (fresh) {
       // Identifier + version order are assigned automatically — the participant
@@ -254,9 +261,11 @@
       // random shuffle of the six versions (720 possibilities) so repeat
       // sessions on the SAME device almost never share an order.
       var dev = getDevice();
-      dev.session_count = (dev.session_count || 0) + 1;
-      dev.last_iso = nowISO();
-      writeLS(LS_DEVICE, dev);
+      if (!PREVIEW) {
+        dev.session_count = (dev.session_count || 0) + 1;
+        dev.last_iso = nowISO();
+        writeLS(LS_DEVICE, dev);
+      }
 
       S = {
         session_id: uuid(),
@@ -278,9 +287,11 @@
         sent_session: false
       };
       S.stages = buildStages();   // order is known up-front, so build now
-      writeLS(LS_SESSION, S);
+      if (!PREVIEW) writeLS(LS_SESSION, S);
     }
-    function save() { writeLS(LS_SESSION, S); }
+    // In preview mode saving + logging are no-ops, so nothing is persisted or sent.
+    function save() { if (PREVIEW) return; writeLS(LS_SESSION, S); }
+    if (PREVIEW) { Sync.enqueue = function (sheet) { Debug.log('[preview] skipped ' + sheet); }; }
 
     // Base stages (no setup screen — identifier/order are assigned automatically).
     function baseStages() { return [{ k: 'consent' }, { k: 'practice' }]; }
@@ -950,21 +961,46 @@
     }
 
     // ---- Final questionnaire ----
+    // Every option carries a short EXAMPLE (the participant was never told what a
+    // part was "testing"), and the easiest / too-busy questions are asked by the
+    // style of screen they saw — not by "Part N", which they can't map back. The
+    // style value is the version letter, so answers map straight to a version.
     function screenFinal() {
-      var noticed = [['tick', 'Tick marks'], ['label', 'Text labels'], ['shape', 'Shapes (crossed-out swatches, dashed borders)'], ['none', 'None']];
-      var helped = [['tick', 'Tick marks'], ['label', 'Text labels'], ['shape', 'Shapes'], ['colour', 'Better colours only'], ['none', 'None helped']];
-      var parts = [1, 2, 3, 4, 5, 6];
+      // [value, label, example]. The cue styles the participant may have seen.
+      var noticed = [
+        ['tick', 'Tick marks', 'a ✓ / ✗ badge on each option'],
+        ['label', 'Text labels', "words like 'In stock' / 'Low stock' / 'Sold out'"],
+        ['shape', 'Shapes', 'crossed-out swatches, dashed borders'],
+        ['none', 'None of these', '']
+      ];
+      var helped = [
+        ['colour', 'Clearer colours only', 'no symbols, just easier-to-read colours'],
+        ['tick', 'Tick marks', 'the ✓ / ✗ badges'],
+        ['label', 'Text labels', "the 'In stock' / 'Sold out' words"],
+        ['shape', 'Shapes', 'crossed-out swatches, dashed borders'],
+        ['none', 'Nothing in particular', '']
+      ];
+      // The six screen styles, described so they can be recognised. Value = the
+      // version letter it maps to (A/B/T/L/S/C).
+      var styles = [
+        ['B', 'Clearer colours only', 'adjusted colours, no extra symbols'],
+        ['T', 'Tick marks', 'colours + a ✓ / ✗ badge on each option'],
+        ['L', 'Text labels', "colours + words like 'Sold out' / 'Low stock'"],
+        ['S', 'Crossed-out shapes', 'colours + crossed-out swatches / dashed borders'],
+        ['C', 'Everything together', 'colours + ticks + labels + shapes'],
+        ['A', 'The original screens', 'the current colours, no extra symbols']
+      ];
       showScreen(
         '<div class="card"><h1>Last few questions</h1>' +
-        '<p class="sub">Tap your answers.</p>' +
-        '<label class="q">Which of these did you notice?<span class="hint">Choose any that apply.</span></label>' +
+        '<p class="sub">These are about the different screen styles you saw across the six parts. Tap your answers.</p>' +
+        '<label class="q">Which of these did you notice during the study?<span class="hint">Choose any that apply.</span></label>' +
         '<div class="cvd-opts" data-multi="noticed">' + noticed.map(optMulti).join('') + '</div>' +
         '<label class="q">Which helped you the most?</label>' +
         '<div class="cvd-opts" data-single="helped">' + helped.map(optSingle).join('') + '</div>' +
-        '<label class="q">Which part was easiest?</label>' +
-        '<div class="cvd-opts" data-single="easiest">' + parts.map(function (p) { return optSingle([String(p), 'Part ' + p]); }).join('') + '</div>' +
-        '<label class="q">Did any part feel too busy?<span class="hint">Choose any that apply.</span></label>' +
-        '<div class="cvd-opts" data-multi="busy">' + parts.map(function (p) { return optMulti([String(p), 'Part ' + p]); }).join('') + optMulti(['none', 'None']) + '</div>' +
+        '<label class="q">Which screen style felt easiest to use?</label>' +
+        '<div class="cvd-opts" data-single="easiest">' + styles.map(optSingle).join('') + optSingle(['none', 'No clear difference', '']) + '</div>' +
+        '<label class="q">Did any screen style feel too busy or cluttered?<span class="hint">Choose any that apply.</span></label>' +
+        '<div class="cvd-opts" data-multi="busy">' + styles.map(optMulti).join('') + optMulti(['none', 'None felt too busy', '']) + '</div>' +
         '<div class="foot"><button type="button" class="cvd-primary" data-cvd="final-go" disabled>Finish</button></div></div>'
       );
       var multi = { noticed: {}, busy: {} }, single = { helped: null, easiest: null };
@@ -1004,21 +1040,80 @@
       });
       go.addEventListener('click', function () {
         var noticedList = Object.keys(multi.noticed).filter(function (k) { return multi.noticed[k]; });
-        var busyParts = Object.keys(multi.busy).filter(function (k) { return multi.busy[k] && k !== 'none'; });
-        // Map part numbers back to the version letters shown in that position.
-        var easiestVer = single.easiest && single.easiest !== 'none' ? S.version_order[(+single.easiest) - 1] : single.easiest;
-        var busyVers = busyParts.map(function (p) { return S.version_order[(+p) - 1]; });
+        // easiest / too-busy are now chosen BY STYLE, so the value is already the
+        // version letter (A/B/T/L/S/C) — no part-position mapping needed.
+        var busyVers = Object.keys(multi.busy).filter(function (k) { return multi.busy[k] && k !== 'none'; });
         Sync.enqueue('final', {
           session_id: S.session_id, participant_code: S.participant_code,
           noticed: noticedList.join(';'), helped_most: single.helped,
-          easiest_version: easiestVer || '', too_busy_versions: busyVers.join(';')
+          easiest_version: single.easiest || '', too_busy_versions: busyVers.join(';')
         });
         Sync.flushNow();
         advance();
       });
     }
-    function optMulti(o) { return '<button type="button" class="cvd-opt" data-v="' + o[0] + '"><span class="box"></span>' + esc(o[1]) + '</button>'; }
-    function optSingle(o) { return '<button type="button" class="cvd-opt radio" data-v="' + o[0] + '"><span class="box"></span>' + esc(o[1]) + '</button>'; }
+    // Option button with an optional example sub-line AND an optional visual
+    // mini-example icon (o = [value, label, example]). The icon is a neutral
+    // greyscale sketch of what that cue looked like in the shop — symbols only,
+    // no red/green/blue — so it jogs memory without acting as a colour cue.
+    function optMulti(o) { return optBtn_('', o); }
+    function optSingle(o) { return optBtn_(' radio', o); }
+    function optBtn_(extraCls, o) {
+      var sub = o[2] ? '<span class="osub">' + esc(o[2]) + '</span>' : '';
+      var ic = iconFor(o[0]);
+      var icHtml = ic ? '<span class="cvd-icwrap">' + ic + '</span>' : '';
+      return '<button type="button" class="cvd-opt' + extraCls + '" data-v="' + o[0] + '">' +
+        '<span class="box"></span>' + icHtml + '<span class="otxt">' + esc(o[1]) + sub + '</span></button>';
+    }
+
+    // Map an option value (cue type tick/label/shape/colour, or version letter
+    // A/B/T/L/S/C) to a mini-example icon. Returns '' for values with no visual
+    // (e.g. 'none', or the EnChroma result options on the consent screen).
+    function iconFor(v) {
+      if (v === 'tick' || v === 'T') return cueIcon('tick');
+      if (v === 'label' || v === 'L') return cueIcon('label');
+      if (v === 'shape' || v === 'S') return cueIcon('shape');
+      if (v === 'colour' || v === 'B') return cueIcon('colour');
+      if (v === 'C') return cueIcon('all');
+      if (v === 'A') return cueIcon('original');
+      return '';
+    }
+    // Neutral greyscale SVG sketches of each cue style (study palette only).
+    function cueIcon(kind) {
+      var o = '<svg class="cvd-ic" viewBox="0 0 48 34" width="48" height="34" aria-hidden="true" focusable="false">';
+      var c = '</svg>';
+      var INK = '#1f1f1f', LINE = '#8a90a0', FILL = '#dfe2e9', MID = '#b7bcc8', DARK = '#6b7080';
+      function sw(x) { return '<rect x="' + x + '" y="8" width="18" height="18" rx="3" fill="' + FILL + '" stroke="' + LINE + '" stroke-width="1.5"/>'; }
+      if (kind === 'colour') {   // clearer colours only — two plain swatches, no symbol
+        return o + '<rect x="4" y="8" width="18" height="18" rx="3" fill="' + MID + '"/>' +
+          '<rect x="26" y="8" width="18" height="18" rx="3" fill="' + DARK + '"/>' + c;
+      }
+      if (kind === 'original') { // original screens — a single plain swatch
+        return o + '<rect x="15" y="8" width="18" height="18" rx="3" fill="' + FILL + '" stroke="' + LINE + '" stroke-width="1.5"/>' + c;
+      }
+      if (kind === 'tick') {     // swatch + a ✓ badge
+        return o + sw(5) +
+          '<circle cx="34" cy="13" r="9" fill="' + INK + '"/>' +
+          '<path d="M30 13 l3 3 l6 -7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' + c;
+      }
+      if (kind === 'label') {    // swatch + a text tag
+        return o + sw(2) +
+          '<rect x="22" y="11" width="24" height="13" rx="6.5" fill="' + INK + '"/>' +
+          '<text x="34" y="20.5" text-anchor="middle" font-family="Atkinson Hyperlegible,system-ui,sans-serif" font-size="7.5" font-weight="700" fill="#fff">Sold</text>' + c;
+      }
+      if (kind === 'shape') {    // crossed-out swatch with a dashed border
+        return o + '<rect x="15" y="8" width="18" height="18" rx="3" fill="' + FILL + '" stroke="' + INK + '" stroke-width="1.6" stroke-dasharray="3 2"/>' +
+          '<path d="M16 9 L32 25 M32 9 L16 25" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/>' + c;
+      }
+      if (kind === 'all') {      // everything together — crossed shape + ✓ badge + tag
+        return o + '<rect x="3" y="8" width="18" height="18" rx="3" fill="' + FILL + '" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="3 2"/>' +
+          '<path d="M4 9 L20 25 M20 9 L4 25" stroke="' + INK + '" stroke-width="1.3" stroke-linecap="round"/>' +
+          '<circle cx="35" cy="11" r="8" fill="' + INK + '"/>' +
+          '<path d="M31.5 11 l2.5 2.5 l5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect x="25" y="23" width="21" height="8" rx="4" fill="' + DARK + '"/>' + c;
+      }
+      return '';
+    }
 
     // ---- Thank you ----
     function screenThankYou() {
@@ -1036,22 +1131,17 @@
       function tick() {
         var left = Sync.pending();
         if (!HAS_ENDPOINT) {
+          // No on-screen CSV download any more (removed by request). If a build
+          // is ever run offline, rows stay queued in localStorage and the
+          // facilitator can still recover them from the console via
+          // window.CVDStudy._downloadCSV().
           syncEl.className = 'sync'; syncEl.textContent = 'Saved locally on this device (' + left + ' rows queued; no endpoint configured).';
-          if (!act.childElementCount) {
-            var b = document.createElement('button'); b.className = 'cvd-ghost'; b.textContent = 'Download CSV (facilitator)';
-            b.addEventListener('click', downloadCSV); act.appendChild(b);
-          }
           return;
         }
         if (left === 0) { syncEl.className = 'sync ok'; syncEl.textContent = 'All data saved.'; }
         else { syncEl.className = 'sync'; syncEl.textContent = 'Saving… don’t close this page. (' + left + ' left)'; Sync.flushNow(); setTimeout(tick, 1200); }
       }
       tick();
-      // Facilitator CSV always available on ?debug=1
-      if (DEBUG && !act.querySelector('[data-csv]')) {
-        var b2 = document.createElement('button'); b2.className = 'cvd-ghost'; b2.setAttribute('data-csv', '1'); b2.textContent = 'Download CSV (facilitator)';
-        b2.addEventListener('click', downloadCSV); act.appendChild(b2);
-      }
       // Facilitator: start a fresh session on the SAME device/browser (the session
       // is saved in localStorage, so without this a reload just resumes this screen).
       var nb = document.createElement('button');
@@ -1118,6 +1208,25 @@
     function csvCell(v) {
       var s = v == null ? '' : String(v);
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+
+    // -------------------------------------------------- facilitator preview
+    // ?preview=<screen> parks the throwaway session on that screen so you can see
+    // it without clicking through the whole study. Seeds just enough context for
+    // the mid-study screens (interstitial/rating/tlx) to render cleanly.
+    if (PREVIEW) {
+      var idx = S.stages.map(function (st) { return st.k; }).indexOf(PREVIEW);
+      if (idx < 0 && (PREVIEW === 'thankyou' || PREVIEW === 'thanks' || PREVIEW === 'done')) idx = S.stages.length - 1;
+      if (idx < 0) {
+        Debug.log('[preview] unknown screen "' + PREVIEW + '"; starting at the beginning');
+      } else {
+        S.ptr = idx;
+        var pst = S.stages[idx];
+        if (pst && (pst.k === 'rating' || pst.k === 'tlx')) {
+          // minimal part context so timing lookups resolve to '' rather than throw
+          S.part = { v: pst.v, pos: pst.pos, startedAt: Date.now(), lastEndAt: Date.now(), t: {} };
+        }
+      }
     }
 
     // -------------------------------------------------- resume / kick off

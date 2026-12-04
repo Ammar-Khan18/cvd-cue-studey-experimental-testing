@@ -81,7 +81,7 @@ In study mode the **My Orders** screen shows a **single ongoing order** (so Task
 
 **Robustness:** session state is persisted to `localStorage`, so a refresh resumes at the **same version and task**. Outgoing rows are queued in `localStorage`, retried with backoff, and flushed on page-hide via `sendBeacon`, so nothing is lost on a refresh or a brief drop-out.
 
-**No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** and offers the facilitator a **Download CSV** button on the thank-you screen. Add **`?debug=1`** to see a live event-log panel (and the CSV button) at any time.
+**No endpoint? Still works.** With no `STUDY_ENDPOINT` configured, study mode runs fully **offline** — rows stay queued in `localStorage`. (There is no longer an on-screen CSV button; if you ever run offline, recover the queued rows from the browser console via `window.CVDStudy._downloadCSV()`.) Add **`?debug=1`** to see a live event-log panel at any time.
 
 → **Setup the Google Sheet + Apps Script + env vars: [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md).**
 
@@ -141,7 +141,7 @@ No environment variables are required to deploy. Share the production URL `https
 1. Configure the Sheet + endpoint once ([`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md)), or skip it to run offline.
 2. On one device (fixed lighting/brightness), open the site (study mode is the default; no URL params needed).
 3. A code and counterbalanced order are assigned automatically. The app runs consent → practice → six parts (three tasks each) → final questions → thank-you, logging everything and syncing to the Sheet. Nothing to enter or record by hand.
-4. Wait for **"All data saved"** on the thank-you screen before closing (offline: use **Download CSV**).
+4. Wait for **"All data saved"** on the thank-you screen before closing.
 5. **Next participant:** if each person uses their own device, just share the URL (each browser gets a fresh session automatically). If you reuse one device, tap **"Start new participant"** on the thank-you screen — the session is saved per browser, so without that a reload resumes the finished screen.
 
 **Manual (legacy) — plain shop:** open the shop, set the version with the header dropdown per the counterbalanced order, and record answers/ratings on the separate `questionnaire.txt`. If you digitise results into a CSV with the columns listed there, `analysis/cue_effects.py` still produces the per-cue effects.

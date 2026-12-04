@@ -189,8 +189,8 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
     await page.click('[data-multi=noticed] [data-v=tick]');
     await page.click('[data-multi=noticed] [data-v=label]');
     await page.click('[data-single=helped] [data-v=colour]');
-    await page.click('[data-single=easiest] [data-v="2"]');
-    await page.click('[data-multi=busy] [data-v="5"]');
+    await page.click('[data-single=easiest] [data-v=T]');   // easiest style = tick marks
+    await page.click('[data-multi=busy] [data-v=S]');        // too busy = shapes
     await page.click('[data-cvd=final-go]');
   }
 
@@ -348,8 +348,10 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
     tlx_response_ms: tlx.tlx_response_ms
   }, null, 0));
   const fin = store.final[0] || {};
-  check('final easiest_version maps Part 2 -> ' + order[1], fin.easiest_version === order[1], fin.easiest_version);
-  check('final too_busy maps Part 5 -> ' + order[4], fin.too_busy_versions === order[4], fin.too_busy_versions);
+  check('final easiest_version recorded by style (letter)', fin.easiest_version === 'T', fin.easiest_version);
+  check('final too_busy_versions recorded by style (letter)', fin.too_busy_versions === 'S', fin.too_busy_versions);
+  check('final noticed captured', fin.noticed === 'tick;label', fin.noticed);
+  check('final helped_most captured', fin.helped_most === 'colour', fin.helped_most);
 
   // ---------------------------------------------------------------- "Start new participant" resets in the same browser
   check('thank-you has Start new participant button', (await page.locator('#cvd-screen [data-cvd=new]').count()) === 1);
@@ -364,8 +366,22 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
   check('new participant keeps the same device_id', sNew.device_id === sInit.device_id, `${sInit.device_id} -> ${sNew.device_id}`);
   check('device_session_seq increments on same device', sNew.device_session_seq === sInit.device_session_seq + 1, `${sInit.device_session_seq} -> ${sNew.device_session_seq}`);
 
+  // ---------------------------------------------------------------- facilitator preview
+  // ?preview=<screen> jumps straight to a screen in a throwaway session.
+  await page.goto(url + '?study=1&preview=final');
+  await page.evaluate(() => document.fonts.ready);
+  await waitTitle(/last few questions/i);
+  check('preview=final lands on the final questionnaire', /last few/i.test(await screenTitle()));
+  await page.goto(url + '?study=1&preview=tlx');
+  await page.evaluate(() => document.fonts.ready);
+  await waitTitle(/about this part/i);
+  check('preview=tlx lands on the TLX screen', /about this part/i.test(await screenTitle()));
+
   // ---------------------------------------------------------------- tap-target / overflow sanity
   await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(url + '?study=1&preview=final');
+  await page.evaluate(() => document.fonts.ready);
+  await waitTitle(/last few questions/i);
   check('no sideways scroll at 360px', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 
   check('no page errors', !errs.length, errs.join(' ; '));

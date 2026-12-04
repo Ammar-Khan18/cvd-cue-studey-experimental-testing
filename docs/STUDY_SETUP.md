@@ -5,9 +5,10 @@ Google Form) and streams the data to a **Google Sheet** via a tiny Apps Script
 web app. This guide sets up that pipeline end to end.
 
 > You can skip all of this and still run sessions: with **no endpoint
-> configured**, study mode works fully **offline** and the facilitator can
-> **Download CSV** from the thank-you screen. The steps below are only needed if
-> you want data to flow automatically into a shared Sheet.
+> configured**, study mode works fully **offline** — rows stay queued in the
+> browser's `localStorage` (recoverable from the console via
+> `window.CVDStudy._downloadCSV()` if ever needed). The steps below are needed
+> for data to flow automatically into a shared Sheet, which is the normal setup.
 
 ---
 
@@ -120,8 +121,14 @@ thank-you screen if you want to note it against a participant.
   are **required**; a free-text notes box is optional. The screenshot is saved to
   your Drive as `<participant_code>_enchroma.png`.
 
-- Add **`?debug=1`** to show a live event-log panel and a **Download CSV**
-  button for the facilitator.
+- Add **`?debug=1`** to show a live event-log panel for the facilitator. (The
+  on-screen "Download CSV" button has been removed; data syncs to the Sheet.)
+- **Preview a single screen without running the whole study:** add
+  **`?preview=<screen>`**, e.g. `…/?study=1&preview=final` to jump straight to
+  the final questionnaire. Valid screens: `consent`, `practice`, `interstitial`,
+  `rating`, `tlx`, `final`, `thankyou`. Preview uses a **throwaway session** — it
+  logs nothing and never touches a real participant's saved session, so it's safe
+  to open any time.
 - The thank-you screen shows **"All data saved"** once the send queue is empty.
   If it still says _"Saving…"_, keep the page open until it clears (data is
   queued in `localStorage` and retried, so a brief drop-out is safe).
@@ -140,14 +147,15 @@ thank-you screen if you want to note it against a participant.
 | `sessions` | session                    | `participant_code` (auto, e.g. `P-3F9A2C`), **`device_id`** + **`device_session_seq`** (spot repeat sessions on one device), `version_order` (a full per-session shuffle; `order_row` is now blank/legacy), consent flags, **`enchroma_result`** / **`enchroma_notes`** / **`enchroma_screenshot_url`**, device/media-query info, `total_ms`, `app_build`                                                                 |
 | `trials`   | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen)                                                                            |
 | `ratings`  | version (6 per session)    | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
-| `final`    | session                    | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions`                                                                                                                                                                                                                                                                                                                                                        |
+| `final`    | session                    | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions` — the last two are now chosen **by screen style** (each option is described with an example) and stored directly as version letters, so they no longer depend on part position/memory                                                                                                                                                                      |
 | `events`   | interaction                | `event_type`, `target`, `target_state`, `t_ms`, `timestamp`                                                                                                                                                                                                                                                                                                                                                             |
 | `enchroma` | session                    | `enchroma_result` (normal / protan / deutan / tritan / unsure), `enchroma_notes` (optional free text), `screenshot_url` (Drive link), `screenshot_status` (`uploaded` / `upload_failed` / `offline_no_endpoint`), `device_id`, `timestamp`                                                                                                                                                                              |
 
-`version_position` is the 1–6 slot in the counterbalanced order; join `trials`
+`version_position` is the 1–6 slot in the shuffled order; join `trials`
 and `ratings` to `sessions` on `session_id`. The `easiest_version` /
-`too_busy_versions` fields in `final` are already mapped from the participant's
-"Part N" answers back to the version **letters**.
+`too_busy_versions` fields in `final` are version **letters** (A/B/T/L/S/C) that
+the participant picked directly from described, example-carrying style options —
+not derived from a "Part N" answer.
 
 **Objective load proxies.** Self-reported mental load (the 0–100 NASA-TLX
 sliders) is hard for participants to quantify, so every `ratings` row also

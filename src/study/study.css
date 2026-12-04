@@ -72,6 +72,12 @@ body.cvd-study #hdr{top:var(--cvd-bar)}
 .cvd-opt.radio .box{border-radius:50%}
 .cvd-opt.sel{border-color:#1f1f1f;background:#f2f3f6}
 .cvd-opt.sel .box{background:#1f1f1f;border-color:#1f1f1f}
+/* label + optional example sub-line stacked beside the checkbox/radio */
+.cvd-opt .otxt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.cvd-opt .osub{font-size:12px;font-weight:600;color:#6b7080;line-height:1.3}
+/* neutral mini-example icon (final questionnaire) between the box and the text */
+.cvd-opt .cvd-icwrap{flex:none;display:flex;align-items:center}
+.cvd-ic{display:block;width:48px;height:34px;background:#fff;border:1px solid #d9dce3;border-radius:5px;padding:1px}
 
 /* 1–5 button scales (ease / Likert) */
 .cvd-scale{display:flex;gap:8px;flex-wrap:wrap}

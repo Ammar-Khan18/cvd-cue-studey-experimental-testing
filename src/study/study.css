@@ -44,6 +44,23 @@ body.cvd-study #hdr{top:var(--cvd-bar)}
 #cvd-screen input[type=number]{width:100%;font:700 20px "Atkinson Hyperlegible",system-ui,sans-serif;
   padding:13px 14px;border:2px solid #9aa0ac;border-radius:8px;color:#1b1b1b;min-height:50px}
 #cvd-screen input[type=number]:focus-visible{outline:2px solid #000;outline-offset:2px;border-color:#000}
+#cvd-screen a{color:#1f1f1f;text-decoration:underline}
+
+/* Screenshot picker (EnChroma result upload) */
+.cvd-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;margin-top:2px}
+.cvd-file-btn{min-height:48px;padding:0 18px;border-radius:9px;border:2px solid #1f1f1f;background:#fff;
+  color:#1b1b1b;font:700 15px "Atkinson Hyperlegible",system-ui,sans-serif;display:inline-flex;
+  align-items:center;justify-content:center}
+.cvd-file-name{font-size:14px;color:#5a5f6a;font-weight:600;word-break:break-all;flex:1;min-width:120px}
+
+/* Free-text notes (the one field exempt from the mandatory rule) */
+.cvd-ta{width:100%;box-sizing:border-box;font:600 15px "Atkinson Hyperlegible",system-ui,sans-serif;
+  padding:11px 14px;border:2px solid #9aa0ac;border-radius:8px;color:#1b1b1b;resize:vertical;line-height:1.4}
+.cvd-ta:focus-visible{outline:2px solid #000;outline-offset:2px;border-color:#000}
+
+/* Inline validation / status message */
+.cvd-err{margin-top:16px;font-size:14px;font-weight:700;padding:11px 14px;border-radius:9px;
+  background:#f6eeee;border:1px solid #e0cfcf;color:#7a3b3b;line-height:1.4}
 
 /* Tap option groups (checkboxes / single-select) */
 .cvd-opts{display:flex;flex-direction:column;gap:9px}

@@ -29,10 +29,21 @@
 
   var LS_SESSION = 'cvd.study.session.v1';
   var LS_QUEUE = 'cvd.study.queue.v1';
+  // Persistent, per-device identity. Kept in its OWN key so "Start new
+  // participant" (which clears LS_SESSION) does NOT reset it — this is what lets
+  // us spot several sessions run from the same device/browser.
+  var LS_DEVICE = 'cvd.study.device.v1';
   var DEBUG = /[?&]debug=1\b/.test(location.search);
 
+  // The six cue versions. The per-session order is a full random shuffle of these
+  // (see shuffle() / fresh-session setup), not one of a handful of fixed rows, so
+  // two participants on the SAME device almost never get the same order.
+  var VERSIONS = ['A', 'B', 'C', 'T', 'S', 'L'];
+
   // ---------------------------------------------------------------- Latin square
-  // Balanced order; row = (participantNumber - 1) mod 6.
+  // Retained only as a labelled reference / fallback; the live order now comes
+  // from a full Fisher–Yates shuffle (see shuffle()), which gives 720 distinct
+  // orders instead of these 6 — the shared-device collision fix.
   var SQUARE = [
     ['A', 'B', 'C', 'T', 'S', 'L'],
     ['B', 'T', 'A', 'L', 'C', 'S'],
@@ -59,6 +70,26 @@
   function randRow() {
     try { if (window.crypto && crypto.getRandomValues) { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % 6; } } catch (e) {}
     return Math.floor(Math.random() * 6);
+  }
+  // Unbiased integer in [0, n) — crypto-backed where available.
+  function randInt(n) {
+    try { if (window.crypto && crypto.getRandomValues) { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; } } catch (e) {}
+    return Math.floor(Math.random() * n);
+  }
+  // Fisher–Yates shuffle (returns a new array). Used to randomise the version
+  // order per session so repeat sessions on one device don't share an order.
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = randInt(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  // Persistent per-device record. Lives in its own localStorage key so starting
+  // a new participant never clears it; session_count lets us order the sessions
+  // that came from this same device.
+  function getDevice() {
+    var d = readLS(LS_DEVICE, null);
+    if (!d || !d.device_id) { d = { device_id: uuid(), created_iso: nowISO(), session_count: 0 }; }
+    return d;
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -217,18 +248,28 @@
     var S = readLS(LS_SESSION, null);
     var fresh = !S || !S.session_id;
     if (fresh) {
-      // Identifier + counterbalance order are assigned automatically — the
-      // participant is never asked to type a code (which they wouldn't know
-      // and would collide on). The random code is unique; the order is one of
-      // the six balanced Latin-square rows, chosen at random.
-      var row = randRow();
+      // Identifier + version order are assigned automatically — the participant
+      // is never asked to type a code (which they wouldn't know and would
+      // collide on). The random code is unique; the version order is a full
+      // random shuffle of the six versions (720 possibilities) so repeat
+      // sessions on the SAME device almost never share an order.
+      var dev = getDevice();
+      dev.session_count = (dev.session_count || 0) + 1;
+      dev.last_iso = nowISO();
+      writeLS(LS_DEVICE, dev);
+
       S = {
         session_id: uuid(),
         participant_code: shortCode(),   // e.g. P-3F9A2C, auto-generated, no input
-        order_row: row,
-        version_order: SQUARE[row].slice(),
+        device_id: dev.device_id,        // persists across "Start new participant"
+        device_session_seq: dev.session_count, // 1st, 2nd, … session on this device
+        order_row: '',                   // legacy Latin-square row; unused now
+        version_order: shuffle(VERSIONS), // full per-session shuffle
         consent_18: false,
         consent_agree: false,
+        enchroma_result: '',
+        enchroma_notes: '',
+        enchroma_screenshot_url: '',
         start_iso: nowISO(),
         end_iso: null,
         ptr: 0,                   // index into the stage list
@@ -609,20 +650,90 @@
 
     function advance() { S.ptr++; save(); render(); }
 
-    // ---- Consent (first screen; identifier/order already assigned silently) ----
+    // ---- EnChroma screenshot upload (to Google Drive via the Apps Script) ----
+    // The file is sent straight to the collector as base64 with the participant
+    // code in its name; it is NOT put in the durable row queue (large blobs would
+    // blow the localStorage quota). cb(err, result) — result.url on success.
+    var ENCH_MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
+    function extFor(file) {
+      if (ENCH_MIME_EXT[file.type]) return ENCH_MIME_EXT[file.type];
+      var m = /\.(png|jpe?g|webp|gif)$/i.exec(file.name || '');
+      return m ? ('.' + m[1].toLowerCase().replace('jpeg', 'jpg')) : '.png';
+    }
+    function uploadScreenshot(file, cb) {
+      if (!HAS_ENDPOINT) return cb(new Error('offline'));
+      var reader = new FileReader();
+      reader.onerror = function () { cb(new Error('could not read file')); };
+      reader.onload = function () {
+        var base64 = String(reader.result || '').split(',')[1] || '';
+        if (!base64) return cb(new Error('empty file'));
+        var body = JSON.stringify({
+          token: TOKEN, action: 'upload',
+          session_id: S.session_id, participant_code: S.participant_code,
+          filename: (S.participant_code || 'session') + '_enchroma',
+          ext: extFor(file), mime: file.type || 'image/png',
+          data_base64: base64
+        });
+        fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+          .then(function (r) { return r.text(); })
+          .then(function (t) {
+            var j = {}; try { j = JSON.parse(t); } catch (e) {}
+            if (j && j.ok && j.url) cb(null, j);
+            else cb(new Error((j && j.error) || 'upload rejected'));
+          })
+          .catch(function (e) { cb(e || new Error('network')); });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ---- Consent + EnChroma colour-vision check (first screen) ----
+    // Identifier/version order are already assigned silently. Every field here is
+    // required EXCEPT the free-text notes box: the two consent checkboxes, the
+    // EnChroma result, and the screenshot must all be provided to continue.
+    var ENCH_RESULTS = [
+      ['normal', 'Normal colour vision'],
+      ['protan', 'Protan (red-weak / red-blind)'],
+      ['deutan', 'Deutan (green-weak / green-blind)'],
+      ['tritan', 'Tritan (blue-yellow)'],
+      ['unsure', 'Not sure / test did not give a clear result']
+    ];
     function screenConsent() {
       showScreen(
         '<div class="card"><h1>Before we start</h1>' +
         '<p class="sub">Please confirm the following to take part. Your answers are anonymous and used only for research.</p>' +
+
+        '<h2>Step 1 · Colour-vision check</h2>' +
+        '<p style="font-size:15px;line-height:1.5">First, take the free EnChroma colour-blindness test, then tell us your result below. ' +
+        'Open it here: <a href="https://enchroma.com/pages/test" target="_blank" rel="noopener noreferrer"><b>enchroma.com/pages/test</b></a> ' +
+        '(opens in a new tab). When you get your result, take a <b>screenshot</b> of it — you will attach it below.</p>' +
+
+        '<label class="q">What did the EnChroma test say?</label>' +
+        '<div class="cvd-opts" data-single="ench">' + ENCH_RESULTS.map(optSingle).join('') + '</div>' +
+
+        '<label class="q">Attach a screenshot of your EnChroma result' +
+        '<span class="hint">Required. Saved securely with your participant code (' + esc(S.participant_code) + ').</span></label>' +
+        '<label class="cvd-file" id="cvd-ench-filelabel"><input type="file" accept="image/*" id="cvd-ench-file" hidden>' +
+        '<span class="cvd-file-btn">Choose screenshot</span><span class="cvd-file-name" id="cvd-ench-filename">No file chosen</span></label>' +
+
+        '<label class="q">Anything to add about your result? <span class="hint">Optional.</span></label>' +
+        '<textarea id="cvd-ench-notes" class="cvd-ta" rows="2" placeholder="Optional notes (not required)"></textarea>' +
+
+        '<h2>Step 2 · Consent</h2>' +
         '<div class="cvd-opts">' +
         '<button type="button" class="cvd-opt" data-chk="c18"><span class="box"></span>I am 18 years or older</button>' +
         '<button type="button" class="cvd-opt" data-chk="cag"><span class="box"></span>I agree to take part. My answers are anonymous and used only for research.</button>' +
         '</div>' +
+
+        '<div class="cvd-err" id="cvd-consent-err" hidden></div>' +
         '<div class="foot"><button type="button" class="cvd-primary" data-cvd="consent-go" disabled>Continue</button></div></div>'
       );
-      var state = { c18: false, cag: false };
+      var state = { c18: false, cag: false, ench: null, file: null };
       var go = wrap.querySelector('[data-cvd=consent-go]');
-      function sync() { go.disabled = !(state.c18 && state.cag); }
+      var errEl = wrap.querySelector('#cvd-consent-err');
+      function complete() { return state.c18 && state.cag && state.ench && state.file; }
+      function sync() { go.disabled = !complete(); if (complete()) { errEl.hidden = true; } }
+
+      // Consent checkboxes
       wrap.querySelectorAll('[data-chk]').forEach(function (b) {
         b.addEventListener('click', function () {
           var k = b.getAttribute('data-chk'); state[k] = !state[k];
@@ -631,8 +742,75 @@
           sync();
         });
       });
+      // EnChroma result (single-select)
+      var grp = wrap.querySelector('[data-single=ench]');
+      grp.querySelectorAll('[data-v]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.ench = b.getAttribute('data-v');
+          grp.querySelectorAll('[data-v]').forEach(function (x) {
+            var on = x === b; x.classList.toggle('sel', on); x.querySelector('.box').innerHTML = on ? '✓' : '';
+          });
+          sync();
+        });
+      });
+      // Screenshot picker
+      var fileInput = wrap.querySelector('#cvd-ench-file');
+      var fileName = wrap.querySelector('#cvd-ench-filename');
+      fileInput.addEventListener('change', function () {
+        state.file = (fileInput.files && fileInput.files[0]) || null;
+        fileName.textContent = state.file ? state.file.name : 'No file chosen';
+        sync();
+      });
+
       go.addEventListener('click', function () {
-        S.consent_18 = state.c18; S.consent_agree = state.cag; advance();
+        if (!complete()) return;
+        S.consent_18 = state.c18; S.consent_agree = state.cag;
+        S.enchroma_result = state.ench;
+        S.enchroma_notes = (wrap.querySelector('#cvd-ench-notes').value || '').trim();
+        save();
+        submitConsent(state.file, go, errEl);
+      });
+    }
+
+    // Upload the screenshot, record the enchroma row, then advance. The screenshot
+    // is required, so on failure we let the facilitator retry; after repeated
+    // failures we still record the typed result and move on (never trap a session).
+    function submitConsent(file, go, errEl, attempt) {
+      attempt = attempt || 1;
+      go.disabled = true; go.textContent = 'Saving your result…';
+      errEl.hidden = true;
+
+      function finish(url, status) {
+        S.enchroma_screenshot_url = url || '';
+        save();
+        Sync.enqueue('enchroma', {
+          session_id: S.session_id, participant_code: S.participant_code,
+          device_id: S.device_id || '', device_session_seq: S.device_session_seq || '',
+          enchroma_result: S.enchroma_result, enchroma_notes: S.enchroma_notes,
+          screenshot_url: url || '', screenshot_status: status,
+          timestamp: nowISO()
+        });
+        Sync.flushNow();
+        go.textContent = 'Continue';
+        advance();
+      }
+
+      if (!HAS_ENDPOINT) { finish('', 'offline_no_endpoint'); return; }
+
+      uploadScreenshot(file, function (err, res) {
+        if (!err && res && res.url) { finish(res.url, 'uploaded'); return; }
+        Debug.log('enchroma upload failed (attempt ' + attempt + '): ' + (err && err.message));
+        if (attempt < 2) {
+          errEl.hidden = false;
+          errEl.textContent = 'Screenshot upload failed (' + (err && err.message || 'network') + '). Retrying…';
+          go.textContent = 'Retrying…';
+          setTimeout(function () { submitConsent(file, go, errEl, attempt + 1); }, 1500);
+        } else {
+          // Give up gracefully: keep the result, flag the missing screenshot.
+          errEl.hidden = false;
+          errEl.textContent = 'Could not upload the screenshot after retrying. Your result was saved; please note the participant code for the facilitator.';
+          finish('', 'upload_failed');
+        }
       });
     }
 
@@ -897,8 +1075,11 @@
       var mm = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
       return {
         session_id: S.session_id, participant_code: S.participant_code,
+        device_id: S.device_id || '', device_session_seq: S.device_session_seq || '',
         order_row: S.order_row, version_order: (S.version_order || []).join(''),
         consent_18: S.consent_18 ? 1 : 0, consent_agree: S.consent_agree ? 1 : 0,
+        enchroma_result: S.enchroma_result || '', enchroma_notes: S.enchroma_notes || '',
+        enchroma_screenshot_url: S.enchroma_screenshot_url || '',
         start_iso: S.start_iso, end_iso: S.end_iso,
         total_ms: (S.start_iso && S.end_iso) ? (new Date(S.end_iso) - new Date(S.start_iso)) : '',
         user_agent: navigator.userAgent, screen_w: window.screen && screen.width, screen_h: window.screen && screen.height,

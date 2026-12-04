@@ -32,7 +32,7 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
   process.stdout.write(b.stdout || ''); if (b.status !== 0) { console.error(b.stderr); process.exit(1); }
 
   // 2) Mock Apps Script endpoint — captures rows per sheet, echoes {ok:true}.
-  const store = { sessions: [], trials: [], ratings: [], final: [], events: [] };
+  const store = { sessions: [], trials: [], ratings: [], final: [], events: [], enchroma: [], uploads: [] };
   const server = http.createServer((req, res) => {
     const cors = {
       'Access-Control-Allow-Origin': '*',
@@ -46,6 +46,10 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
       try {
         const p = JSON.parse(body || '{}');
         if (p.token !== TOKEN) { res.writeHead(401, cors); return res.end('{"ok":false,"error":"bad token"}'); }
+        if (p.action === 'upload') {
+          store.uploads.push({ participant_code: p.participant_code, name: (p.filename || '') + (p.ext || ''), bytes: (p.data_base64 || '').length });
+          res.writeHead(200, cors); return res.end(JSON.stringify({ ok: true, url: 'https://mock.drive/' + encodeURIComponent((p.filename || 'file') + (p.ext || '')), name: (p.filename || '') + (p.ext || '') }));
+        }
         if (store[p.sheet]) (p.rows || []).forEach(r => store[p.sheet].push(r));
         res.writeHead(200, cors); res.end('{"ok":true}');
       } catch (e) { res.writeHead(400, cors); res.end('{"ok":false}'); }
@@ -72,30 +76,43 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
     await waitTitle(/before we start/i);        // first screen is now consent
   }
 
-  // ---------------------------------------------------------------- Part A: auto id + random counterbalance
-  // No participant number is typed any more: the identifier is auto-generated and
-  // the order is randomly one of the six balanced Latin-square rows. Verify that
-  // every assignment is a valid row, codes are unique, and all six rows appear.
-  console.log('\n--- Auto identifier + random counterbalance (48 fresh sessions) ---');
+  // ---------------------------------------------------------------- Part A: auto id + per-session shuffle
+  // No participant number is typed: the identifier is auto-generated and the
+  // version order is a full random shuffle of the six versions (720 orders), so
+  // repeat sessions on one device almost never share an order. Verify that every
+  // assignment is a valid permutation, codes are unique, and orders are jumbled
+  // (far more than six distinct orders across 48 sessions).
+  console.log('\n--- Auto identifier + per-session shuffle (48 fresh sessions) ---');
   const seenRows = new Set(); const seenCodes = new Set(); let allValid = true, allCodeFmt = true;
+  const sorted = s => s.split('').sort().join('');
+  const ABCTSL = sorted('ABCTSL');
   for (let i = 0; i < 48; i++) {
     await freshSession();
     const s = await state();
     const order = s.version_order.join('');
-    if (SQUARE_ROWS.indexOf(order) < 0) allValid = false;
+    if (sorted(order) !== ABCTSL) allValid = false;   // a permutation of all six, no repeats/missing
     if (!/^P-[0-9A-F]{6}$/.test(s.participant_code)) allCodeFmt = false;
     seenRows.add(order); seenCodes.add(s.participant_code);
   }
-  check('every assigned order is a valid Latin-square row', allValid);
+  check('every assigned order is a valid permutation of the six versions', allValid);
   check('participant codes match P-XXXXXX format', allCodeFmt);
   check('participant codes are unique', seenCodes.size === 48, `${seenCodes.size}/48`);
-  check('all six counterbalance orders appear', seenRows.size === 6, `${seenRows.size}/6: ${[...seenRows].join(' ')}`);
+  // With 720 possible orders and 48 draws, collisions are rare; require the
+  // orders to be well jumbled (far beyond the old six fixed rows).
+  check('version orders are jumbled per session (not a handful of fixed rows)', seenRows.size >= 40, `${seenRows.size}/48 distinct`);
 
   // ---------------------------------------------------------------- helpers for a task run
-  async function doConsent() {
+  // 1x1 PNG, used as the (required) EnChroma result screenshot.
+  const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  async function doConsent(enchResult) {
     await page.click('[data-chk=c18]');
     await page.click('[data-chk=cag]');
-    await page.click('[data-cvd=consent-go]');   // no colour-blindness question any more
+    await page.click(`[data-single=ench] [data-v="${enchResult || 'normal'}"]`);
+    await page.setInputFiles('#cvd-ench-file', { name: 'enchroma.png', mimeType: 'image/png', buffer: PNG_1x1 });
+    await page.waitForFunction(() => { const b = document.querySelector('[data-cvd=consent-go]'); return b && !b.disabled; }, null, { timeout: 8000 });
+    await page.click('[data-cvd=consent-go]');
+    // Upload + enchroma row happen before advancing; wait for the next screen.
+    await waitTitle(/quick practice/i);
   }
   async function barVisible() { return (await page.locator('#cvd-bar').isVisible()); }
   let easeChecked = false;
@@ -279,6 +296,21 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
   check('session participant_code is auto format', /^P-[0-9A-F]{6}$/.test(sess.participant_code), sess.participant_code);
   check('session app_build injected', sess.app_build === 'test-build', sess.app_build);
 
+  // ---- EnChroma colour-vision check + screenshot upload ----
+  check('1 enchroma row received', store.enchroma.length === 1, store.enchroma.length);
+  const ench = store.enchroma[0] || {};
+  check('enchroma result recorded', ench.enchroma_result === 'normal', ench.enchroma_result);
+  check('enchroma screenshot uploaded (url stored)', /^https:\/\/mock\.drive\//.test(ench.screenshot_url || ''), ench.screenshot_url);
+  check('enchroma screenshot_status = uploaded', ench.screenshot_status === 'uploaded', ench.screenshot_status);
+  check('screenshot upload reached Drive endpoint', store.uploads.length === 1, store.uploads.length);
+  check('uploaded file named with participant code', store.uploads[0] && store.uploads[0].name === sInit.participant_code + '_enchroma.png', store.uploads[0] && store.uploads[0].name);
+  check('session row carries enchroma result + screenshot url', sess.enchroma_result === 'normal' && /^https:\/\/mock\.drive\//.test(sess.enchroma_screenshot_url || ''), sess.enchroma_screenshot_url);
+
+  // ---- Per-device identity (spot repeat sessions on the same device) ----
+  check('session has device_id', typeof sess.device_id === 'string' && sess.device_id.length > 0, sess.device_id);
+  check('session has device_session_seq', +sess.device_session_seq >= 1, sess.device_session_seq);
+  check('enchroma row carries same device_id', ench.device_id === sess.device_id, ench.device_id);
+
   const p1 = store.trials.filter(t => t.version === order[0] && t.version_position === 1);
   const byTask = t => p1.find(r => r.task === t);
   check('t1 scored correct', byTask('t1') && byTask('t1').correct === 1, byTask('t1') && byTask('t1').given_answer);
@@ -327,6 +359,10 @@ const SQUARE_ROWS = ['ABCTSL', 'BTALCS', 'TLBSAC', 'LSTCBA', 'SCLATB', 'CASBLT']
   const sNew = await state();
   check('new participant gets a different code', sNew.participant_code !== sInit.participant_code, `${sInit.participant_code} -> ${sNew.participant_code}`);
   check('new session starts at the beginning (ptr 0)', sNew.ptr === 0, sNew.ptr);
+  // Request #3: the same device keeps its device_id across "Start new participant",
+  // with an incrementing per-device sequence, so repeat sessions on one device are linkable.
+  check('new participant keeps the same device_id', sNew.device_id === sInit.device_id, `${sInit.device_id} -> ${sNew.device_id}`);
+  check('device_session_seq increments on same device', sNew.device_session_seq === sInit.device_session_seq + 1, `${sInit.device_session_seq} -> ${sNew.device_session_seq}`);
 
   // ---------------------------------------------------------------- tap-target / overflow sanity
   await page.setViewportSize({ width: 360, height: 800 });

@@ -21,7 +21,7 @@
  *   4. Put that URL in STUDY_ENDPOINT and the same secret in STUDY_TOKEN on Vercel.
  */
 
-var ALLOWED_SHEETS = ['sessions', 'trials', 'ratings', 'final', 'events'];
+var ALLOWED_SHEETS = ['sessions', 'trials', 'ratings', 'final', 'events', 'enchroma'];
 
 function doPost(e) {
   try {
@@ -31,6 +31,12 @@ function doPost(e) {
     var expected = PropertiesService.getScriptProperties().getProperty('STUDY_TOKEN');
     if (expected && payload.token !== expected) {
       return json_({ ok: false, error: 'bad token' });
+    }
+
+    // Screenshot upload: save the image to Drive, named with the participant
+    // code, and return its URL for the study to store on the session/enchroma row.
+    if (payload.action === 'upload') {
+      return handleUpload_(payload);
     }
 
     // Accept either {sheet, rows} or {batch:[{sheet, rows}, ...]}.
@@ -93,6 +99,48 @@ function appendRows_(sheetName, rows) {
   });
   sheet.getRange(sheet.getLastRow() + 1, 1, out.length, header.length).setValues(out);
   return out.length;
+}
+
+// Save a base64 screenshot to Drive, named with the participant code, and
+// return a link. Target folder = Script property DRIVE_FOLDER_ID, else a folder
+// named "CVD Enchroma Screenshots" (found or created in the owner's Drive).
+// Payload: { action:'upload', participant_code, filename, ext, mime, data_base64 }
+function handleUpload_(payload) {
+  try {
+    var b64 = payload.data_base64 || '';
+    if (!b64) return json_({ ok: false, error: 'no file data' });
+    var mime = payload.mime || 'image/png';
+    var ext = payload.ext || mimeExt_(mime);
+    var name = String(payload.filename || 'session_enchroma');
+    if (ext && name.slice(-ext.length).toLowerCase() !== ext.toLowerCase()) name += ext;
+
+    var folder = getUploadFolder_();
+    var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, name);
+    var file = folder.createFile(blob);
+    return json_({ ok: true, url: file.getUrl(), fileId: file.getId(), name: name });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  }
+}
+
+function getUploadFolder_() {
+  var id = PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDER_ID');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) {}
+  }
+  var folderName = 'CVD Enchroma Screenshots';
+  var it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(folderName);
+}
+
+function mimeExt_(m) {
+  m = String(m || '');
+  if (m.indexOf('png') >= 0) return '.png';
+  if (m.indexOf('jpeg') >= 0 || m.indexOf('jpg') >= 0) return '.jpg';
+  if (m.indexOf('webp') >= 0) return '.webp';
+  if (m.indexOf('gif') >= 0) return '.gif';
+  return '.png';
 }
 
 function json_(obj) {

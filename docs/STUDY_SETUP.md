@@ -14,7 +14,7 @@ web app. This guide sets up that pipeline end to end.
 ## 1. Create the Google Sheet
 
 1. Go to <https://sheets.google.com> and create a **new blank spreadsheet**,
-   e.g. *"CVD Cue Study — responses"*.
+   e.g. _"CVD Cue Study — responses"_.
 2. You don't need to add any tabs — the script creates
    `sessions`, `trials`, `ratings`, `final`, and `events` automatically, with a
    header row, the first time each receives data.
@@ -53,8 +53,8 @@ web app. This guide sets up that pipeline end to end.
 > Quick check: open the `/exec` URL in a browser. You should see
 > `{"ok":true,"service":"cvd-cue-study collector"}`.
 >
-> **Whenever you change `Code.gs`, create a *new deployment* (or *Manage
-> deployments ▸ Edit ▸ New version*)** — the `/exec` URL keeps serving the old
+> **Whenever you change `Code.gs`, create a _new deployment_ (or _Manage
+> deployments ▸ Edit ▸ New version_)** — the `/exec` URL keeps serving the old
 > code until you do.
 
 ## 5. Point the website at the endpoint
@@ -63,11 +63,11 @@ These are read at **build time** and inlined into `dist/index.html` (see
 [`scripts/build.js`](../scripts/build.js)). Names mirror the existing build
 conventions; copy [`.env.example`](../.env.example) to `.env` for local use.
 
-| Variable | Value |
-|---|---|
-| `STUDY_ENDPOINT` | the `/exec` web-app URL from step 4 |
-| `STUDY_TOKEN` | the exact secret from step 3 |
-| `STUDY_BUILD` | *(optional)* a build label; defaults to the Vercel commit SHA or today's date |
+| Variable         | Value                                                                         |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `STUDY_ENDPOINT` | the `/exec` web-app URL from step 4                                           |
+| `STUDY_TOKEN`    | the exact secret from step 3                                                  |
+| `STUDY_BUILD`    | _(optional)_ a build label; defaults to the Vercel commit SHA or today's date |
 
 **On Vercel:** Project ▸ **Settings ▸ Environment Variables** → add
 `STUDY_ENDPOINT` and `STUDY_TOKEN` (Production + Preview) → **redeploy** so the
@@ -101,7 +101,7 @@ screen if you want to note it against a participant.
 - Add **`?debug=1`** to show a live event-log panel and a **Download CSV**
   button for the facilitator.
 - The thank-you screen shows **"All data saved"** once the send queue is empty.
-  If it still says *"Saving…"*, keep the page open until it clears (data is
+  If it still says _"Saving…"_, keep the page open until it clears (data is
   queued in `localStorage` and retried, so a brief drop-out is safe).
 - **Running several participants on one device:** the session is saved per
   browser, so a reload resumes the finished screen. Tap **"Start new
@@ -113,13 +113,13 @@ screen if you want to note it against a participant.
 
 ## What lands in each tab
 
-| Tab | One row per | Key columns |
-|---|---|---|
-| `sessions` | session | `participant_code` (auto, e.g. `P-3F9A2C`), `order_row`, `version_order`, consent flags, device/media-query info, `total_ms`, `app_build` |
-| `trials` | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen) |
-| `ratings` | version (6 per session) | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
-| `final` | session | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions` |
-| `events` | interaction | `event_type`, `target`, `target_state`, `t_ms`, `timestamp` |
+| Tab        | One row per                | Key columns                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions` | session                    | `participant_code` (auto, e.g. `P-3F9A2C`), `order_row`, `version_order`, consent flags, device/media-query info, `total_ms`, `app_build`                                                                                                                                                                                                                                                                               |
+| `trials`   | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen)                                                                            |
+| `ratings`  | version (6 per session)    | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
+| `final`    | session                    | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions`                                                                                                                                                                                                                                                                                                                                                        |
+| `events`   | interaction                | `event_type`, `target`, `target_state`, `t_ms`, `timestamp`                                                                                                                                                                                                                                                                                                                                                             |
 
 `version_position` is the 1–6 slot in the counterbalanced order; join `trials`
 and `ratings` to `sessions` on `session_id`. The `easiest_version` /

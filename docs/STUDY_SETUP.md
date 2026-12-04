@@ -45,6 +45,14 @@ colour-vision result. The script saves it to **your Google Drive**, named with
 the participant code (e.g. `P-3F9A2C_enchroma.png`), and records the file link
 on the `sessions` and `enchroma` tabs.
 
+**Only real images are ever written.** The collector decides the file type by
+inspecting the actual bytes (PNG/JPG/GIF/WebP signatures) — not by trusting what
+the browser claims — and rejects anything else, anything over **8&nbsp;MB**, and
+sanitises the filename. This matters because the endpoint + token are visible in
+the page source, so without these checks a stranger could dump arbitrary files
+into your Drive. Appends to the Sheet are likewise capped (rows per request,
+total columns, and cell length) so a crafted request can't blow up your tabs.
+
 - By default the script finds or creates a Drive folder named
   **`CVD Enchroma Screenshots`** in the account that owns the script.
 - To use a specific folder instead, add a script property
@@ -182,4 +190,21 @@ is on their result page, so treat it as potentially identifying: keep both the
 Sheet and the `CVD Enchroma Screenshots` Drive folder in a **restricted** Drive
 location. `device_id` is a random per-browser id (not a hardware identifier)
 used only to link repeat sessions on the same device. Consent is captured on the
-first screen. See [`consent.md`](consent.md).
+first screen (which also tells participants plainly what is stored). See
+[`consent.md`](consent.md).
+
+### Posting the study link publicly (e.g. a subreddit)
+
+- The site itself contains **no researcher identity** (no name, email, or
+  institution). Before sharing, check two things that live outside the page:
+  **(1)** your **Vercel project URL** doesn't contain your name — rename it to
+  something neutral if it does; **(2)** don't share the **GitHub repo** link —
+  commits carry your GitHub handle and commit email. Share only the app URL.
+- The `STUDY_ENDPOINT` + `STUDY_TOKEN` are visible in the page source (needed so
+  the browser can send data). The token is a light guard, not a secret. The
+  upload and Sheet-append caps above keep abuse to junk rows / rejected uploads
+  rather than anything worse. If you ever see junk, **rotate `STUDY_TOKEN`**
+  (change the Script Property + the Vercel var, then redeploy).
+- Screenshots and basic device info (user-agent, screen size) are collected from
+  participants; the consent screen states this. Keep the Drive folder and Sheet
+  restricted.

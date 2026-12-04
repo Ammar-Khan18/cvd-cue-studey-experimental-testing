@@ -39,7 +39,7 @@ body.cvd-study #hdr{top:var(--cvd-bar)}
 #cvd-screen .sub{font-size:14px;color:#5a5f6a;margin:0 0 18px;line-height:1.45}
 #cvd-screen h2{font-size:16px;font-weight:800;margin:22px 0 10px}
 #cvd-screen label.q{display:block;font-size:15px;font-weight:700;margin:18px 0 10px;line-height:1.4}
-#cvd-screen .hint{font-size:13px;color:#6b7080;font-weight:400;margin-top:3px}
+#cvd-screen .hint{display:block;font-size:13px;color:#6b7080;font-weight:400;margin-top:3px}
 
 #cvd-screen input[type=number]{width:100%;font:700 20px "Atkinson Hyperlegible",system-ui,sans-serif;
   padding:13px 14px;border:2px solid #9aa0ac;border-radius:8px;color:#1b1b1b;min-height:50px}

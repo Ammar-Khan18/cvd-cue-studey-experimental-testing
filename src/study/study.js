@@ -666,6 +666,7 @@
     // code in its name; it is NOT put in the durable row queue (large blobs would
     // blow the localStorage quota). cb(err, result) — result.url on success.
     var ENCH_MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
+    var ENCH_MAX_BYTES = 8 * 1024 * 1024; // keep in step with MAX_UPLOAD_BYTES in Code.gs
     function extFor(file) {
       if (ENCH_MIME_EXT[file.type]) return ENCH_MIME_EXT[file.type];
       var m = /\.(png|jpe?g|webp|gif)$/i.exec(file.name || '');
@@ -673,6 +674,8 @@
     }
     function uploadScreenshot(file, cb) {
       if (!HAS_ENDPOINT) return cb(new Error('offline'));
+      if (!file || !/^image\//.test(file.type || '')) return cb(new Error('not an image'));
+      if (file.size > ENCH_MAX_BYTES) return cb(new Error('file too large'));
       var reader = new FileReader();
       reader.onerror = function () { cb(new Error('could not read file')); };
       reader.onload = function () {
@@ -722,14 +725,15 @@
         '<div class="cvd-opts" data-single="ench">' + ENCH_RESULTS.map(optSingle).join('') + '</div>' +
 
         '<label class="q">Attach a screenshot of your EnChroma result' +
-        '<span class="hint">Required. Saved securely with your participant code (' + esc(S.participant_code) + ').</span></label>' +
-        '<label class="cvd-file" id="cvd-ench-filelabel"><input type="file" accept="image/*" id="cvd-ench-file" hidden>' +
+        '<span class="hint">Required. <b>Image files only</b> (PNG or JPG, up to 8&nbsp;MB). It is stored privately with your participant code (' + esc(S.participant_code) + ') and used only for this research. Please don’t include anything you would not want shared — just the result.</span></label>' +
+        '<label class="cvd-file" id="cvd-ench-filelabel"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="cvd-ench-file" hidden>' +
         '<span class="cvd-file-btn">Choose screenshot</span><span class="cvd-file-name" id="cvd-ench-filename">No file chosen</span></label>' +
 
         '<label class="q">Anything to add about your result? <span class="hint">Optional.</span></label>' +
         '<textarea id="cvd-ench-notes" class="cvd-ta" rows="2" placeholder="Optional notes (not required)"></textarea>' +
 
         '<h2>Step 2 · Consent</h2>' +
+        '<p class="sub" style="margin-bottom:12px">This study is anonymous. We store your EnChroma result and screenshot, your answers and tap timings during the tasks, and basic device info (browser type and screen size). We do <b>not</b> collect your name, email, or any contact details.</p>' +
         '<div class="cvd-opts">' +
         '<button type="button" class="cvd-opt" data-chk="c18"><span class="box"></span>I am 18 years or older</button>' +
         '<button type="button" class="cvd-opt" data-chk="cag"><span class="box"></span>I agree to take part. My answers are anonymous and used only for research.</button>' +
@@ -768,8 +772,20 @@
       var fileInput = wrap.querySelector('#cvd-ench-file');
       var fileName = wrap.querySelector('#cvd-ench-filename');
       fileInput.addEventListener('change', function () {
-        state.file = (fileInput.files && fileInput.files[0]) || null;
-        fileName.textContent = state.file ? state.file.name : 'No file chosen';
+        var f = (fileInput.files && fileInput.files[0]) || null;
+        // Accept images only, and keep them under the server's size cap.
+        if (f && !/^image\//.test(f.type || '')) {
+          state.file = null; fileInput.value = '';
+          fileName.textContent = 'Please choose an image file (PNG or JPG).';
+          sync(); return;
+        }
+        if (f && f.size > ENCH_MAX_BYTES) {
+          state.file = null; fileInput.value = '';
+          fileName.textContent = 'That image is too large (max 8 MB). Please choose a smaller screenshot.';
+          sync(); return;
+        }
+        state.file = f;
+        fileName.textContent = f ? f.name : 'No file chosen';
         sync();
       });
 

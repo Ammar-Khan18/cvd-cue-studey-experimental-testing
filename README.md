@@ -85,18 +85,18 @@ In study mode the **My Orders** screen shows a **single ongoing order** (so Task
 
 → **Setup the Google Sheet + Apps Script + env vars: [`docs/STUDY_SETUP.md`](docs/STUDY_SETUP.md).**
 
-### Counterbalancing (version order)
+### Version order (per-session shuffle)
 
-Each session is **randomly assigned one of these six balanced Latin-square rows** (stored as `order_row` / `version_order` on the session row), so cue order is counterbalanced across participants without anyone entering a number:
+Each session gets a **full random shuffle** of the six versions (a Fisher–Yates
+shuffle → one of **720** possible orders), stored as `version_order` on the
+session row — no one enters a number. This replaces the earlier scheme of
+randomly picking one of six fixed Latin-square rows: with only six orders, two
+participants run back-to-back **on the same device** collided ~1 in 6; a full
+shuffle makes that ~1 in 720, so repeat sessions on a shared device almost never
+share an order. (`order_row` is left blank now — kept only as a legacy column.)
 
-| Row | Part 1 | Part 2 | Part 3 | Part 4 | Part 5 | Part 6 |
-|---|---|---|---|---|---|---|
-| 0 | A | B | C | T | S | L |
-| 1 | B | T | A | L | C | S |
-| 2 | T | L | B | S | A | C |
-| 3 | L | S | T | C | B | A |
-| 4 | S | C | L | A | T | B |
-| 5 | C | A | S | B | L | T |
+Pair this with `device_id` + `device_session_seq` on the session row to tell
+which sessions came from the same device, in which sequence.
 
 ## Quick start
 

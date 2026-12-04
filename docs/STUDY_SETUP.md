@@ -37,6 +37,19 @@ web app. This guide sets up that pipeline end to end.
 > If you leave `STUDY_TOKEN` unset, the endpoint accepts anything (fine for a
 > quick private test, not recommended for a live study).
 
+### (Optional) choose where EnChroma screenshots are saved
+
+At consent, each participant attaches a screenshot of their EnChroma
+colour-vision result. The script saves it to **your Google Drive**, named with
+the participant code (e.g. `P-3F9A2C_enchroma.png`), and records the file link
+on the `sessions` and `enchroma` tabs.
+
+- By default the script finds or creates a Drive folder named
+  **`CVD Enchroma Screenshots`** in the account that owns the script.
+- To use a specific folder instead, add a script property
+  **`DRIVE_FOLDER_ID`** whose value is the folder's id (the long string in the
+  folder's URL after `/folders/`).
+
 ## 4. Deploy as a web app
 
 1. In the Apps Script editor: **Deploy ▸ New deployment**.
@@ -45,8 +58,11 @@ web app. This guide sets up that pipeline end to end.
    - **Description:** `cvd-cue-study collector`
    - **Execute as:** **Me** (your Google account)
    - **Who has access:** **Anyone**
-4. **Deploy**, then **Authorize access** and approve the permissions prompt
-   (it needs to edit the bound spreadsheet).
+4. **Deploy**, then **Authorize access** and approve the permissions prompt.
+   The script now needs **two** permissions: editing the bound spreadsheet **and
+   saving files to your Google Drive** (for the EnChroma screenshots). If you set
+   this up before, you must **re-authorize** — create a new deployment/version
+   and approve the new Drive permission, or uploads will fail.
 5. Copy the **Web app URL** — it ends in **`/exec`**. This is your
    `STUDY_ENDPOINT`.
 
@@ -92,11 +108,17 @@ npm run build
 ## 6. Run a session
 
 Open the production site (e.g. `https://your-app.vercel.app/`) — study mode is
-the **default**. A unique participant code (e.g. `P-3F9A2C`) and a random
-counterbalanced order are assigned automatically — nothing to type. The app runs
-consent → practice → six parts → final → thank-you, and syncs as it goes. (The
-plain shop, if you need it, is at `?shop=1`.) The code shows on the thank-you
-screen if you want to note it against a participant.
+the **default**. A unique participant code (e.g. `P-3F9A2C`) and a randomly
+**shuffled** version order are assigned automatically — nothing to type. The app
+runs consent → practice → six parts → final → thank-you, and syncs as it goes.
+(The plain shop, if you need it, is at `?shop=1`.) The code shows on the
+thank-you screen if you want to note it against a participant.
+
+- **First screen (consent):** the participant takes the free EnChroma
+  colour-vision test (linked on the screen → <https://enchroma.com/pages/test>),
+  picks their result, and attaches a **screenshot** of it. Result + screenshot
+  are **required**; a free-text notes box is optional. The screenshot is saved to
+  your Drive as `<participant_code>_enchroma.png`.
 
 - Add **`?debug=1`** to show a live event-log panel and a **Download CSV**
   button for the facilitator.
@@ -115,11 +137,12 @@ screen if you want to note it against a participant.
 
 | Tab        | One row per                | Key columns                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ---------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions` | session                    | `participant_code` (auto, e.g. `P-3F9A2C`), `order_row`, `version_order`, consent flags, device/media-query info, `total_ms`, `app_build`                                                                                                                                                                                                                                                                               |
+| `sessions` | session                    | `participant_code` (auto, e.g. `P-3F9A2C`), **`device_id`** + **`device_session_seq`** (spot repeat sessions on one device), `version_order` (a full per-session shuffle; `order_row` is now blank/legacy), consent flags, **`enchroma_result`** / **`enchroma_notes`** / **`enchroma_screenshot_url`**, device/media-query info, `total_ms`, `app_build`                                                                 |
 | `trials`   | task (18 per full session) | `version`, `version_position`, `task`, `target_answer`, `given_answer`, `correct`, `cant_tell`, `duration_ms`, `first_tap_ms`, `taps_total`, `wrong_taps`, `selection_changes`, `soldout_or_unavailable_taps`, `left_tab`, **`gap_before_ms`** (time since the previous task ended), `ease_rating`, **`ease_ms`** (dwell on the ease screen)                                                                            |
 | `ratings`  | version (6 per session)    | **Subjective:** NASA-TLX `mental_demand` / `effort` / `frustration`, `raw_tlx_3`, `cluttered`, `clear`, `ease_mean`. **Objective timing (same row):** `t1_ms`/`t2_ms`/`t3_ms`, `tasks_ms` (sum), `t1_first_tap_ms`…`t3_first_tap_ms` (reaction times), `t2_gap_ms`/`t3_gap_ms` (between-task gaps), `part_taps`, `part_wrong_taps`, `tlx_response_ms` (time spent on the TLX screen), `part_ms` (whole-part wall-clock) |
 | `final`    | session                    | `noticed`, `helped_most`, `easiest_version`, `too_busy_versions`                                                                                                                                                                                                                                                                                                                                                        |
 | `events`   | interaction                | `event_type`, `target`, `target_state`, `t_ms`, `timestamp`                                                                                                                                                                                                                                                                                                                                                             |
+| `enchroma` | session                    | `enchroma_result` (normal / protan / deutan / tritan / unsure), `enchroma_notes` (optional free text), `screenshot_url` (Drive link), `screenshot_status` (`uploaded` / `upload_failed` / `offline_no_endpoint`), `device_id`, `timestamp`                                                                                                                                                                              |
 
 `version_position` is the 1–6 slot in the counterbalanced order; join `trials`
 and `ratings` to `sessions` on `session_id`. The `easiest_version` /
@@ -144,7 +167,11 @@ section of the [README](../README.md#analyse-results).
 
 ## Privacy
 
-No names, ages, or free text are ever collected. Participant codes are
-anonymous and auto-generated (e.g. `P-3F9A2C`). Keep the Sheet in a restricted
-Drive folder; consent is captured on the first screen. See
-[`consent.md`](consent.md).
+No names or ages are collected. Participant codes are anonymous and
+auto-generated (e.g. `P-3F9A2C`). The only free text is the **optional** EnChroma
+notes box. The EnChroma **screenshot** a participant attaches may show whatever
+is on their result page, so treat it as potentially identifying: keep both the
+Sheet and the `CVD Enchroma Screenshots` Drive folder in a **restricted** Drive
+location. `device_id` is a random per-browser id (not a hardware identifier)
+used only to link repeat sessions on the same device. Consent is captured on the
+first screen. See [`consent.md`](consent.md).

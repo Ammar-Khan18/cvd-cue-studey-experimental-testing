@@ -65,6 +65,16 @@ function doGet() {
   return json_({ ok: true, service: 'cvd-cue-study collector' });
 }
 
+// Run this ONCE from the Apps Script editor (pick "authorizeDrive" in the Run
+// dropdown ▸ Run) to grant/refresh the Sheets + Drive permissions. The private
+// helpers (names ending in "_") don't show in that dropdown, so this public
+// wrapper is what you select. It just opens/creates the upload folder and logs
+// its id — safe to keep and safe to re-run.
+function authorizeDrive() {
+  var folder = getUploadFolder_();
+  Logger.log('Authorized OK. Upload folder: "' + folder.getName() + '" (id ' + folder.getId() + ')');
+}
+
 function appendRows_(sheetName, rows) {
   if (!rows || !rows.length) return 0;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
